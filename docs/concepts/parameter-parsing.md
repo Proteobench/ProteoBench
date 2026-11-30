@@ -682,6 +682,8 @@ Example [here](https://github.com/Proteobench/ProteoBench/blob/main/test/params/
 | remove_precursor_tol     | Explicitly set to `None` (not present in InstaNovo's config) |
 | isotope_error_range      | Parsed from **isotope_error_range** (stringified) |
 | decoding_strategy        | `"greedy search"` if **num_beams** == 1, else `"beam search"` |
+| postprocessing_performed | `True` if **refine** is set and an **instanovo_model** ran (InstaNovo+ refining the transformer predictions); `False` otherwise, including InstaNovo+ run on its own |
+| postprocessing_description | `InstaNovo+ (<instanovo_plus_model>) refinement of the InstaNovo transformer predictions` when refined |
 
 ### Pi-HelixNovo
 *Parsed parameter file: config.yaml

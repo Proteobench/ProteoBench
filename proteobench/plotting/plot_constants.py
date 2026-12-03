@@ -67,7 +67,7 @@ DENOVO_SOFTWARE_MARKERS: dict = {
     "PepNet": "cross",
     "Pi-HelixNovo": "x",
     "Pi-PrimeNovo": "triangle-up",
-    "PEAKS": "star",
+    "PEAKS": "star-diamond",
     "SMSNet": "triangle-down",
     "InstaNovo": "pentagon",
     "ContraNovo": "hexagon",

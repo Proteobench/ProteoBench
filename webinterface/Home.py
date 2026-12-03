@@ -11,6 +11,7 @@ try:
     from streamlit_tour import Tour
 except Exception:  # noqa: BLE001 - any import/component-registration failure
     Tour = None
+from pages.base_pages.utils.next_submission import all_module_recommendations, render_home_box
 from UI_utils import (
     build_submissions_figure,
     build_tool_pie_chart,
@@ -223,6 +224,9 @@ class StreamlitPageHome(StreamlitPage):
 
         st.space("large")
         self._render_submissions_chart()
+
+        st.space("large")
+        self._render_next_submission()
 
         self._handle_tour_start()
 
@@ -478,6 +482,15 @@ class StreamlitPageHome(StreamlitPage):
                 module_title = points[0].get("x")
                 if module_title and module_title in tool_data and tool_data[module_title]:
                     _show_tool_breakdown(module_title, tool_data[module_title])
+
+    @staticmethod
+    def _render_next_submission():
+        """Render the "What should I submit next?" box below the submissions chart."""
+        try:
+            recs = all_module_recommendations()
+        except Exception:
+            recs = []
+        render_home_box(recs)
 
     @staticmethod
     def _handle_tour_start():

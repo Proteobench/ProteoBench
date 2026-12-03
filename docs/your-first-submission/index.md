@@ -17,6 +17,26 @@ question — for example, a DDA or DIA quantification module for a given instrum
 sequencing or FDR-validation modules. Each module page states exactly what it tests and what it
 doesn't.
 
+```{admonition} Not sure what to submit? Ask "What should I submit next?"
+:class: tip
+The home page and every module page have a **What should I submit next?** box. It suggests the
+submissions that would help most right now: tools or versions with no submissions yet in a module,
+and "take an existing setup and change only one parameter, in this direction" submissions that make the
+post-hoc analysis more reliable. Click **Show another suggestion** to skip one. The order is
+shuffled per visitor, so different people pick different gaps.
+
+The same suggestions are available from the command line, for scripts and AI agents:
+
+    python -m proteobench.recommend --module quant_lfq_DDA_ion_Astral --n 5 --json
+
+Submitting a suggested workflow cannot be automated: its results are uploaded by hand on the
+module's page in the web app, as described in the steps below.
+
+The recommendation system uses simple heuristics and may make suggestions that are impossible.
+For example, it may suggest changing a parameter that a tool does not let you set, such as the
+protein inference method in a tool that offers only one. Skip such a suggestion and pick another.
+```
+
 ## 2. Download the input data
 
 Every module page links to its raw MS files (and a matching FASTA, where relevant) from the

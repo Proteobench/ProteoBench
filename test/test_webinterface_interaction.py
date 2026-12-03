@@ -100,6 +100,30 @@ def test_tab1_slider_drives_recompute_without_error(benchmarked_datapoints, monk
             assert str(app_test.select_slider[0].value) == str(target)
 
 
+def test_tab1_shows_next_submission_suggestion(benchmarked_datapoints, monkeypatch):
+    """Tab 1 shows a "What should I submit next?" box, and its button moves to another suggestion."""
+    with mocked_backend(datapoints=benchmarked_datapoints):
+        app_test = new_app(QEXACTIVE_PAGE, monkeypatch)
+        app_test.run()
+        assert not app_test.exception
+        assert any("What should I submit next?" in e.label for e in app_test.expander)
+        before = [m.value for m in app_test.markdown]
+        next(b for b in app_test.button if b.label == "Show another suggestion").click().run()
+        assert not app_test.exception
+        assert [m.value for m in app_test.markdown] != before
+
+
+def test_home_shows_next_submission_box(monkeypatch):
+    """The home page has its own "What should I submit next?" box below the submissions chart."""
+    with mocked_backend(home=True):
+        app_test = new_app("Home.py", monkeypatch)
+        app_test.run()
+        assert not app_test.exception
+        headers = [h.value for h in app_test.subheader]
+        assert headers.index("What should I submit next?") > headers.index("Submissions per module")
+        assert any(b.label == "Show another suggestion" for b in app_test.button)
+
+
 def test_tab2_software_selector_changes_selection(benchmarked_datapoints, monkeypatch):
     """Selecting a different tool in the Tab 2 software selector re-runs cleanly."""
     with mocked_backend(datapoints=benchmarked_datapoints):
@@ -227,3 +251,16 @@ def test_tab6_full_submission_via_ui(monkeypatch):
     assert clone_pr.called, "clone_pr (pull-request creation) was not called"
     submitted_df = clone_pr.call_args.args[0]
     assert (submitted_df["old_new"] == "new").any(), "submitted frame has no newly benchmarked datapoint"
+
+
+def test_suggestions_page_opens_the_linked_module(monkeypatch):
+    """A module page links to the suggestions page with ?module=...; that module's section comes first, open."""
+    with mocked_backend(home=True):
+        app_test = new_app("pages/15_Submission_suggestions.py", monkeypatch)
+        app_test.query_params["module"] = "quant_lfq_DIA_ion_diaPASEF"
+        app_test.run()
+        assert not app_test.exception
+        module_sections = [e for e in app_test.tabs[1].expander]
+        assert module_sections[0].label == "Quant LFQ DIA ion diaPASEF"
+        assert module_sections[0].proto.expanded
+        assert not any(e.proto.expanded for e in module_sections[1:])

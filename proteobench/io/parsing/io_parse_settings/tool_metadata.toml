@@ -24,3 +24,21 @@ tools = [
     "SMSNet",
     "PepNet"
 ]
+
+[release_source]
+# Where the recommender looks up a tool's latest release (proteobench/recommend/releases.py).
+# Formats: "github:<owner>/<repo>" (tag of the latest GitHub release),
+# "github-assets:<owner>/<repo>" (highest version found in the file names of recent releases, for
+# tools such as DIA-NN that attach new binaries to an older release), or "pypi:<package>".
+# Tools not listed are skipped.
+# Names must match the 'software_name' values in the results repos.
+"DIA-NN" = "github-assets:vdemichev/DiaNN"
+"Sage" = "github:lazear/sage"
+"AlphaDIA" = "github:MannLabs/alphadia"
+"AlphaPept" = "github:MannLabs/alphapept"
+"FragPipe" = "github:Nesvilab/FragPipe"
+"MetaMorpheus" = "github:smith-chem-wisc/MetaMorpheus"
+"quantms" = "github:bigbio/quantms"
+"WOMBAT" = "github:wombat-p/WOMBAT-Pipelines"
+"Casanovo" = "pypi:casanovo"
+"InstaNovo" = "pypi:instanovo"

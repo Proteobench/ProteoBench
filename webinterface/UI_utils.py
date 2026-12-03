@@ -7,7 +7,7 @@ import tarfile
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Dict, List, Optional
 
 import requests
 import streamlit as st
@@ -217,16 +217,17 @@ def get_monthly_visits(api_endpoint: str, token: str, id_site: int) -> Optional[
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def get_module_submission_data() -> Dict[str, Dict[str, int]]:
+def get_module_datapoints() -> Dict[str, List[dict]]:
     """
-    Fetch submission data per module by downloading repo archives.
-    Returns per-tool submission counts for each module.
-    Requests are made concurrently to minimize latency.
+    Download every module's results repo archive and return its datapoints.
+
+    Only the top-level scalar fields of each datapoint are kept (tool, version, parameters),
+    not the nested ``results`` metrics. Requests are made concurrently.
 
     Returns
     -------
-    Dict[str, Dict[str, int]]
-        Mapping of results_repo name to {software_name: count} dict.
+    Dict[str, List[dict]]
+        Mapping of results_repo name to a list of datapoint dicts.
     """
 
     modules_by_category = get_all_modules()
@@ -245,16 +246,16 @@ def get_module_submission_data() -> Dict[str, Dict[str, int]]:
         module.results_repo for modules in modules_by_category.values() for module in modules if module.results_repo
     ]
 
-    def _fetch_tool_breakdown(repo_name: str) -> tuple:
+    def _fetch_datapoints(repo_name: str) -> tuple:
         try:
             url = f"https://api.github.com/repos/Proteobench/{repo_name}/tarball/main"
             resp = requests.get(url, headers=headers, timeout=30)
             resp.raise_for_status()
         except requests.RequestException:
             logger.warning("Failed to download archive for %s", repo_name, exc_info=True)
-            return repo_name, {}
+            return repo_name, []
 
-        tools = Counter()
+        rows = []
         try:
             with tarfile.open(fileobj=io.BytesIO(resp.content), mode="r:gz") as tar:
                 for member in tar.getmembers():
@@ -262,26 +263,41 @@ def get_module_submission_data() -> Dict[str, Dict[str, int]]:
                         try:
                             f = tar.extractfile(member)
                             data = json.loads(f.read())
-                            tools[data.get("software_name", "Unknown")] += 1
-                        except (json.JSONDecodeError, KeyError, OSError):
+                            rows.append({k: v for k, v in data.items() if not isinstance(v, (dict, list))})
+                        except (json.JSONDecodeError, KeyError, OSError, AttributeError):
                             logger.warning("Skipping malformed file %s in %s", member.name, repo_name, exc_info=True)
         except tarfile.TarError:
             logger.warning("Failed to read archive for %s", repo_name, exc_info=True)
-            return repo_name, {}
+            return repo_name, []
 
-        return repo_name, dict(tools)
+        return repo_name, rows
 
     if not repo_names:
         return {}
 
-    result: Dict[str, Dict[str, int]] = {}
+    result: Dict[str, List[dict]] = {}
     with ThreadPoolExecutor(max_workers=min(len(repo_names), 10)) as executor:
-        futures = {executor.submit(_fetch_tool_breakdown, name): name for name in repo_names}
+        futures = {executor.submit(_fetch_datapoints, name): name for name in repo_names}
         for future in as_completed(futures):
-            repo_name, tool_counts = future.result()
-            result[repo_name] = tool_counts
+            repo_name, rows = future.result()
+            result[repo_name] = rows
 
     return result
+
+
+def get_module_submission_data() -> Dict[str, Dict[str, int]]:
+    """
+    Return per-tool submission counts for each module.
+
+    Returns
+    -------
+    Dict[str, Dict[str, int]]
+        Mapping of results_repo name to {software_name: count} dict.
+    """
+    return {
+        repo: dict(Counter(row.get("software_name", "Unknown") for row in rows))
+        for repo, rows in get_module_datapoints().items()
+    }
 
 
 def build_submissions_figure():

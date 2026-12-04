@@ -13,6 +13,7 @@ from pages.pages_variables.Quant.lfq_DDA_ion_QExactive_variables import (
 )
 
 from pages.utils.submission_source import get_submission_source, is_official_server
+from pages.base_pages.utils.next_submission import render_module_suggestions
 
 from proteobench.exceptions import DatasetAlreadyExistsOnServerError
 from proteobench.io.params import ProteoBenchParameters
@@ -288,6 +289,7 @@ class QuantUIObjects(BaseUIModule):
     @st.fragment
     def display_all_data_results_main(self) -> None:
         """Display the results for all data in Tab 1."""
+        render_module_suggestions(self.variables, self.ionmodule, key="tab1")
         tab1_view_public_results.initialize_main_slider(
             slider_id_uuid=self.variables.slider_id_uuid,
             default_val_slider=self.variables.default_val_slider,

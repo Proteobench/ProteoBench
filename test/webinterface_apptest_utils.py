@@ -96,6 +96,13 @@ def mocked_backend(datapoints: pd.DataFrame = None, home: bool = False, extra_pa
         mock.patch.object(st, "page_link", lambda *a, **k: None),
         mock.patch.object(st, "switch_page", lambda *a, **k: None),
     ]
+    # The "What should I submit next?" widget downloads every results repo and tool release feed.
+    import pages.base_pages.utils.next_submission as next_submission
+
+    patches += [
+        mock.patch.object(next_submission, "_other_modules", lambda: {}),
+        mock.patch.object(next_submission, "_release_versions", lambda: {}),
+    ]
     if home:
         import UI_utils  # only importable with webinterface on sys.path
 

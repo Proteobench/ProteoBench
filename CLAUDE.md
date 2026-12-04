@@ -211,7 +211,7 @@ Each quant benchmark module is a thin subclass of `QuantModule` that sets `modul
 
 `QuantModule.__init__` defaults `self.precursor_column_name = ""`. Most modules override it (e.g. `"precursor ion"` / `"peptidoform"`), but `DIAQuantIonModulediaSC` and `DIAQuantIonModulePlasma` instead set `self.precursor_name` (used in their inline benchmarking), leaving `precursor_column_name` empty.
 
-The `MODULE_CLASSES` dict in `utils/server_io.py` maps module class-name strings to classes for programmatic instantiation. It lists all **11** implemented modules: the 10 quant modules plus `DDAHCDDeNovoModule`. `make_submission()` raises `ValueError` for any other name, and the registry is unit-tested to keep every key equal to its class's `__name__`.
+The `MODULE_CLASSES` dict in `utils/server_io.py` maps module class-name strings to classes for programmatic instantiation. It lists all **14** registered modules: the 12 quant modules (including the DIA peptidoform stub), `DDAHCDDeNovoModule` and `DIAEntrapmentIonModuleAstral`. `make_submission()` raises `ValueError` for any other name, and the registry is unit-tested to keep every key equal to its class's `__name__`.
 
 `make_submission()` supports both module families despite their differing `benchmarking()` signatures. Optional keys in a submission dict (`default_cutoff_min_feature`, `evaluation_type`, `max_nr_observed`, `input_file_secondary`, listed in `OPTIONAL_BENCHMARKING_KEYS`) are forwarded only when the target module's signature accepts them, so quant's `default_cutoff_min_feature` and de novo's `evaluation_type` can both be passed without raising `TypeError`. It parses the metadata file *before* benchmarking and seeds `user_input` from the resulting `ProteoBenchParameters`, so the datapoint id — and hence the PR branch name — carries the real software version, checkpoint and decoding strategy rather than empty strings. It returns a **list** of PR URLs, one per submission.
 
@@ -512,7 +512,7 @@ Parameter field definitions are in `proteobench/io/params/json/`. Present files:
 | `DIAQuantIonModuleAIF` | `quant_lfq_DIA_ion_AIF` | `precursor ion` | `Results_quant_ion_DIA` | No (archived) |
 | `DIAQuantIonModulediaPASEF` | `quant_lfq_DIA_ion_diaPASEF` | `precursor ion` | `Results_quant_ion_DIA_diaPASEF` | No |
 | `DIAQuantIonModuleAstral` | `quant_lfq_DIA_ion_Astral` | `precursor ion` | `Results_quant_ion_DIA_Astral` | No |
-| `DIAQuantIonModuleZenoTOF` | `quant_lfq_DIA_ion_ZenoTOF` | `precursor ion` | `Results_quant_lfq_DIA_ion_ZenoTOF` | No |
+| `DIAQuantIonModuleZenoTOF` | `quant_lfq_DIA_ion_ZenoTOF` | `precursor ion` | `Results_quant_ion_DIA_ZenoTOF` | No |
 | `DIAQuantIonModulediaSC` | `quant_lfq_DIA_ion_lowinput` | `precursor ion`* | `Results_quant_ion_DIA_lowinput` | No |
 | `DIAQuantIonModulePlasma` | `quant_lfq_DIA_ion_plasma` | `precursor ion`* | `Results_quant_ion_DIA_plasma` | No |
 | `DDAQuantPeptidoformModule` | `quant_lfq_DDA_peptidoform` | `peptidoform` | `Results_quant_peptidoform_DDA` | No |
@@ -655,7 +655,7 @@ A ~1780-line CLI script for reprocessing previously submitted datapoints with co
 ## Key External Resources
 
 - **Public server for intermediate data**: `https://proteobench.cubimed.rub.de/datasets/` (`DATASETS_BASE_URL` in `server_io.py`)
-- **Results repositories** (GitHub): `Proteobench/Results_quant_ion_DDA`, `Proteobench/Results_quant_ion_DDA_Astral`, `Proteobench/Results_quant_ion_DIA`, `Proteobench/Results_quant_ion_DIA_diaPASEF`, `Proteobench/Results_quant_ion_DIA_Astral`, `Proteobench/Results_quant_lfq_DIA_ion_ZenoTOF`, `Proteobench/Results_quant_ion_DIA_lowinput`, `Proteobench/Results_quant_ion_DIA_plasma`, `Proteobench/Results_quant_peptidoform_DDA`, `Proteobench/Results_denovo_lfq_DDA_HCD`
+- **Results repositories** (GitHub): `Proteobench/Results_quant_ion_DDA`, `Proteobench/Results_quant_ion_DDA_Astral`, `Proteobench/Results_quant_ion_DIA`, `Proteobench/Results_quant_ion_DIA_diaPASEF`, `Proteobench/Results_quant_ion_DIA_Astral`, `Proteobench/Results_quant_ion_DIA_ZenoTOF`, `Proteobench/Results_quant_ion_DIA_lowinput`, `Proteobench/Results_quant_ion_DIA_plasma`, `Proteobench/Results_quant_peptidoform_DDA`, `Proteobench/Results_denovo_lfq_DDA_HCD`
 - **PR submission repositories**: same names under the `Proteobot/` organization
 - **Documentation**: `https://proteobench.readthedocs.io/`
 - **Web app**: `https://proteobench.cubimed.rub.de/`

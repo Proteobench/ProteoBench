@@ -13,6 +13,7 @@ from pages.pages_variables.Entrapment.Entrapment_DIA_ion_Astral_variables import
 )
 
 from pages.utils.submission_source import get_submission_source, is_official_server
+from pages.base_pages.utils.next_submission import render_module_suggestions
 
 from proteobench.exceptions import DatasetAlreadyExistsOnServerError
 from proteobench.io.params import ProteoBenchParameters
@@ -327,6 +328,7 @@ class EntrapmentUIObjects(BaseUIModule):
             variables=self.variables,
             ionmodule=self.ionmodule,
         )
+        render_module_suggestions(self.variables, self.ionmodule, key="tab1")
         tab1_view_public_results.initialize_main_selectbox(
             selectbox_id_uuid=self.variables.selectbox_id_uuid,
             default_value="None",

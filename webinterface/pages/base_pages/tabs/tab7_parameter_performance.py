@@ -7,11 +7,13 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 from plotly.subplots import make_subplots
-from scipy import stats as _scipy_stats
 
 from pages.base_pages.tabs.tab1_view_public_results import initialize_main_data_points
+from pages.base_pages.utils.next_submission import render_module_suggestions
 from pages.base_pages.utils.resulttable import PARAMETER_COLS, TECHNICAL_COLS, configure_aggrid, render_aggrid
 from proteobench.plotting.plot_constants import QUANT_SOFTWARE_COLORS
+from proteobench.recommend.stats import compute_spearman as _compute_spearman
+from proteobench.recommend.stats import parse_version_key as _parse_version_key
 
 _DEFAULT_SCATTER_PARAM = "ident_fdr_psm"
 
@@ -89,6 +91,7 @@ def display_parameter_performance(variables, ionmodule) -> None:
         Module instance providing data access methods.
     """
     st.header("Post-hoc Analysis")
+    render_module_suggestions(variables, ionmodule, key="posthoc", expanded=True)
 
     df = _load_data(variables, ionmodule)
 
@@ -304,20 +307,6 @@ def _display_parameter_vs_performance(df, param_cols, numeric_param_cols, metric
                 "for numeric parameters, the observed range across Pareto workflows. "
                 "Recommendations are confounded by tool choice unless per-tool mode is enabled."
             )
-
-
-def _parse_version_key(v: str) -> tuple:
-    """Return a sortable tuple from a version string.
-
-    Tries semver (``1.2.3[-suffix]``) first, then falls back to extracting
-    any sequence of integers (e.g. ``"v2b4"`` → ``(2, 4)``).
-    """
-    s = str(v).strip()
-    m = re.match(r"^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?", s)
-    if m:
-        return tuple(int(x) if x else 0 for x in m.groups())
-    nums = re.findall(r"\d+", s)
-    return tuple(int(n) for n in nums) if nums else (0,)
 
 
 def _display_versioning_analysis(df: pd.DataFrame, metric_cols: list, sidebar_path: str) -> None:
@@ -640,28 +629,6 @@ def _get_metric_columns(df) -> list:
     epsilon = sorted(c for c in candidates if "epsilon" in c.lower())
     other = sorted(c for c in candidates if "epsilon" not in c.lower())
     return epsilon + other
-
-
-def _compute_spearman(df, param_cols, metric_cols):
-    """Return (corr_df, pval_df, nobs_df) DataFrames indexed param_cols × metric_cols."""
-    corr = pd.DataFrame(np.nan, index=param_cols, columns=metric_cols, dtype=float)
-    pval = pd.DataFrame(np.nan, index=param_cols, columns=metric_cols, dtype=float)
-    nobs = pd.DataFrame(0, index=param_cols, columns=metric_cols, dtype=int)
-
-    for metric in metric_cols:
-        y = pd.to_numeric(df[metric], errors="coerce")
-        for param in param_cols:
-            x = pd.to_numeric(df[param], errors="coerce")
-            mask = x.notna() & y.notna()
-            n = int(mask.sum())
-            if n < 5:
-                continue
-            r, p = _scipy_stats.spearmanr(x[mask].values, y[mask].values)
-            corr.loc[param, metric] = float(r)
-            pval.loc[param, metric] = float(p)
-            nobs.loc[param, metric] = n
-
-    return corr, pval, nobs
 
 
 def _build_correlation_heatmap(df, param_cols, metric_cols) -> go.Figure:

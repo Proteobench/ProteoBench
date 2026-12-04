@@ -11,12 +11,16 @@ import toml
 from bs4 import BeautifulSoup
 
 from proteobench.modules.denovo.denovo_DDA_HCD import DDAHCDDeNovoModule
+from proteobench.modules.entrapment.entrapment_ion_DIA_Astral import DIAEntrapmentIonModuleAstral
 from proteobench.modules.quant.quant_lfq_ion_DDA_Astral import DDAQuantIonAstralModule
 from proteobench.modules.quant.quant_lfq_ion_DDA_QExactive import (
     DDAQuantIonModuleQExactive,
 )
 from proteobench.modules.quant.quant_lfq_ion_DIA_AIF import DIAQuantIonModuleAIF
 from proteobench.modules.quant.quant_lfq_ion_DIA_Astral import DIAQuantIonModuleAstral
+from proteobench.modules.quant.quant_lfq_ion_DIA_Astral_lowinput import (
+    DIAQuantIonModuleAstralLowInput,
+)
 from proteobench.modules.quant.quant_lfq_ion_DIA_Plasma import DIAQuantIonModulePlasma
 from proteobench.modules.quant.quant_lfq_ion_DIA_ZenoTOF import DIAQuantIonModuleZenoTOF
 from proteobench.modules.quant.quant_lfq_ion_DIA_diaPASEF import (
@@ -24,6 +28,9 @@ from proteobench.modules.quant.quant_lfq_ion_DIA_diaPASEF import (
 )
 from proteobench.modules.quant.quant_lfq_ion_DIA_lowinput import (
     DIAQuantIonModulediaSC,
+)
+from proteobench.modules.quant.quant_lfq_ion_DIA_timsTOF_lowinput import (
+    DIAQuantIonModuletimsTOFLowInput,
 )
 from proteobench.modules.quant.quant_lfq_peptidoform_DDA import (
     DDAQuantPeptidoformModule,
@@ -41,10 +48,13 @@ MODULE_CLASSES = {
     "DIAQuantIonModulediaPASEF": DIAQuantIonModulediaPASEF,
     "DIAQuantIonModuleZenoTOF": DIAQuantIonModuleZenoTOF,
     "DIAQuantIonModulediaSC": DIAQuantIonModulediaSC,
+    "DIAQuantIonModuleAstralLowInput": DIAQuantIonModuleAstralLowInput,
+    "DIAQuantIonModuletimsTOFLowInput": DIAQuantIonModuletimsTOFLowInput,
     "DIAQuantIonModulePlasma": DIAQuantIonModulePlasma,
     "DDAQuantPeptidoformModule": DDAQuantPeptidoformModule,
     "DIAQuantPeptidoformModule": DIAQuantPeptidoformModule,
     "DDAHCDDeNovoModule": DDAHCDDeNovoModule,
+    "DIAEntrapmentIonModuleAstral": DIAEntrapmentIonModuleAstral,
 }
 
 # Keys a caller may place in a submission_settings dict that are forwarded to the module's

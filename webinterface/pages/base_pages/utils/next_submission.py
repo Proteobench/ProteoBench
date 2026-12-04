@@ -103,6 +103,7 @@ def module_recommendations(module_id: str, datapoints: pd.DataFrame) -> list:
         )
 
 
+@st.cache_data(ttl=3600, show_spinner=False)
 def all_module_recommendations() -> list:
     """
     Build suggestions across every non-archived module, each tagged with ``module_label``.
@@ -218,6 +219,7 @@ def _current(recs: list, key: str) -> tuple:
     return (recs[i] if i < len(recs) else None), idx_key, i
 
 
+@st.fragment  # a click reruns only the card, not the whole page
 def _card(recs: list, key: str, show_module: bool, query_params: dict | None = None) -> None:
     """
     Render one suggestion card, a "Show another suggestion" button and a "See more suggestions" link.

@@ -3,6 +3,7 @@
 import os
 import pathlib
 import re
+from concurrent.futures import ThreadPoolExecutor
 
 import requests
 import toml
@@ -77,10 +78,12 @@ def fetch_release_versions(tools=None, token: str | None = None) -> dict:
     token = token or os.environ.get("GITHUB_TOKEN")
     sources = toml.load(TOOL_METADATA).get("release_source", {})
     wanted = sources if tools is None else {t: sources[t] for t in tools if t in sources}
+    with ThreadPoolExecutor(max_workers=10) as pool:  # one request per tool, in parallel
+        futures = {tool: pool.submit(_fetch_versions, source, token) for tool, source in wanted.items()}
     out = {}
-    for tool, source in wanted.items():
+    for tool, future in futures.items():
         try:
-            versions = _fetch_versions(source, token)
+            versions = future.result()
         except (requests.RequestException, ValueError, KeyError, TypeError):
             continue
         unique = {parse_version_key(v): v for v in versions}

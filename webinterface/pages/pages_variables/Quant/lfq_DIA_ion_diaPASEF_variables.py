@@ -50,7 +50,11 @@ class VariablesDIAQuantdiaPASEF:
 
     # Sidebar metadata
     sidebar_label: str = "Quant LFQ DIA ion diaPASEF"
-    documentation_description: str = "Benchmark ion-level label-free quantification accuracy of DIA-PASEF workflows using a multi-species (HYE) sample on a timsTOF instrument."
+    homepage_title: str = "LFQ Quantification on a timsTOF (diaPASEF)"
+    graphical_abstract: str = "Graphical_abstract_Quant_timsTOF.png"
+    documentation_description: str = (
+        "Benchmark ion-level label-free quantification accuracy of DIA-PASEF workflows using a multi-species (HYE) sample on a timsTOF instrument."
+    )
     sidebar_path: str = "/Quant_LFQ_DIA_ion_diaPASEF"
     sidebar_category: str = "DIA"
     keywords: List[str] = field(
@@ -112,9 +116,8 @@ class VariablesDIAQuantdiaPASEF:
 
     texts: Type[WebpageTexts] = WebpageTexts
 
-    doc_url: str = (
-        "https://proteobench.readthedocs.io/en/latest/available-modules/active-modules/5-quant-lfq-ion-dia-diapasef/"
-    )
+    doc_url: str = "https://proteobench.readthedocs.io/en/latest/modules/dia/dia-ion-diapasef/"
+    raw_data_url: str = "https://proteobench.cubimed.rub.de/raws/diaPASEF/all_data_LFQ_Quant_DIA_diaPASEF.tar.gz"
 
     title: str = "DIA Precursor quantification - diaPASEF"
     y_axis_title: str = "Total number of precursor ions quantified in the selected number of raw files"

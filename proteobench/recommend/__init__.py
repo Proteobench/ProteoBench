@@ -285,7 +285,7 @@ def _is_bool(series: pd.Series) -> bool:
     return set(series.dropna().astype(str).str.lower()) <= {"true", "false"}
 
 
-def _rec(kind, module_id, text, tool=None, parameter=None, direction=None, weight=None) -> dict:
+def _rec(kind, module_id, text, tool=None, parameter=None, direction=None, weight=None, version=None) -> dict:
     """
     Build one suggestion dict.
 
@@ -305,6 +305,8 @@ def _rec(kind, module_id, text, tool=None, parameter=None, direction=None, weigh
         ``"higher"``, ``"lower"``, ``"on"``, ``"off"`` or ``"different"``.
     weight : float, optional
         Overrides the kind's default weight.
+    version : str, optional
+        Tool version to run, for ``new_release`` and ``new_version`` when the suggestion names one.
 
     Returns
     -------
@@ -317,6 +319,7 @@ def _rec(kind, module_id, text, tool=None, parameter=None, direction=None, weigh
         "tool": tool,
         "parameter": parameter,
         "direction": direction,
+        "version": version,
         "text": text,
         "weight": weight or WEIGHTS[kind],
     }
@@ -408,12 +411,12 @@ def _tool_recs(df, module_id, all_modules, release_versions) -> list:
                     f"{tool} {v} was released after {newest_label} (the newest {tool} version here) but has "
                     "no submissions yet. A submission with it would fill a gap in the version history."
                 )
-                recs.append(_rec("new_release", module_id, text, tool=tool, weight=WEIGHTS["new_version"]))
+                recs.append(_rec("new_release", module_id, text, tool=tool, weight=WEIGHTS["new_version"], version=v))
             text = (
                 f"{tool} {releases[-1].lstrip('vV')} is the newest release, but the newest {tool} version here is "
                 f"{newest_label}. A submission with it would show what changed."
             )
-            recs.append(_rec("new_release", module_id, text, tool=tool))
+            recs.append(_rec("new_release", module_id, text, tool=tool, version=releases[-1].lstrip("vV")))
             continue
         if tool in other_versions and parse_version_key(other_versions[tool][0]) > newest_here:
             v, m = other_versions[tool]
@@ -423,6 +426,7 @@ def _tool_recs(df, module_id, all_modules, release_versions) -> list:
                     module_id,
                     f"{tool} {v} has submissions in {module_label(m)} but not here (newest here: {newest_label}).",
                     tool=tool,
+                    version=str(v),
                 )
             )
         elif len(versions) == 1:

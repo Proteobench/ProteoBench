@@ -112,6 +112,14 @@ def test_tab1_shows_next_submission_suggestion(benchmarked_datapoints, monkeypat
         assert not app_test.exception
         assert [m.value for m in app_test.markdown] != before
 
+        # Past the last suggestion: the easter egg, then a button back to the first one.
+        app_test.session_state["_next_submission_idx_tab1"] = 10**6
+        app_test.run()
+        assert any("all suggestions for this module" in m.value for m in app_test.markdown)
+        next(b for b in app_test.button if b.label == "See suggestions again").click().run()
+        assert not app_test.exception
+        assert any(b.label == "Show another suggestion" for b in app_test.button)
+
 
 def test_home_shows_next_submission_box(monkeypatch):
     """The home page has its own "What should I submit next?" box below the submissions chart."""

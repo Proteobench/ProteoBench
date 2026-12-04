@@ -209,12 +209,13 @@ def _current(recs: list, key: str) -> tuple:
     Returns
     -------
     tuple
-        ``(suggestion, session-state key of the index, index)``.
+        ``(suggestion, session-state key of the index, index)``; the suggestion is None once the
+        visitor has clicked past the last one.
     """
     recs = shuffle(recs, visitor_seed())
     idx_key = f"_next_submission_idx_{key}"
-    i = st.session_state.get(idx_key, 0) % len(recs)
-    return recs[i], idx_key, i
+    i = st.session_state.get(idx_key, 0)
+    return (recs[i] if i < len(recs) else None), idx_key, i
 
 
 def _card(recs: list, key: str, show_module: bool, query_params: dict | None = None) -> None:
@@ -234,14 +235,22 @@ def _card(recs: list, key: str, show_module: bool, query_params: dict | None = N
     """
     rec, idx_key, i = _current(recs, key)
     with st.container(key=f"suggestion_card_{key}"):
-        render_suggestion(rec, show_module=show_module)
+        if rec is None:  # easter egg: clicked through every suggestion
+            scope = "all suggestions for this module" if query_params else "all suggestions"
+            st.badge("Achievement unlocked: Completionist", icon=":material/emoji_events:", color="violet")
+            st.markdown(
+                f"You read {scope}, {len(recs)} in total. You've covered the whole search space, "
+                "hopefully you've found your next submission. Happy benchmarking! "
+            )
+        else:
+            render_suggestion(rec, show_module=show_module)
     with st.container(horizontal=True, vertical_alignment="center"):
         st.button(
-            "Show another suggestion",
+            "See suggestions again" if rec is None else "Show another suggestion",
             key=f"{idx_key}_btn",
-            icon=":material/shuffle:",
+            icon=":material/replay:" if rec is None else ":material/shuffle:",
             on_click=st.session_state.__setitem__,
-            args=(idx_key, i + 1),
+            args=(idx_key, 0 if rec is None else i + 1),
         )
         st.page_link(
             SUGGESTIONS_PAGE,

@@ -1006,7 +1006,7 @@ use Sphinx and myst-parser to build the website.
    Here you can add a file for your new module under ``dda/`` or ``dia/`` (whichever matches your
    module), using any of the existing module pages as a template, and add it to that
    directory's ``index.md``.
-2. `API documentation for your module <https://proteobench.readthedocs.io/en/latest/contributing/api/webinterface/webinterface.pages/#submodulest>`_
+2. `API documentation for your module <https://proteobench.readthedocs.io/en/latest/contributing/api/webinterface/webinterface.pages/#submodules>`_
    will be added automatically. You can see it on the readthedocs page built specifically for your pull request.
 
 To work locally on the documentation and get a live preview, install the requirements and run

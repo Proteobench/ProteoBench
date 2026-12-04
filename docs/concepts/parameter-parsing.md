@@ -662,26 +662,33 @@ Same parsing logic as Casanovo/AdaNovo, with `software_name` fixed to `"ContraNo
 *Not implemented.* `deepnovo.py`'s `extract_params()` is a stub (`pass`, no body) and returns `None`. Selecting DeepNovo as the input format would fail downstream since no `ProteoBenchParameters` object is produced.
 
 ### InstaNovo
-*Parsed parameter file: config.yaml
-Example [here](https://github.com/Proteobench/ProteoBench/blob/main/test/params/denovo/instanovo/config.yaml).*
+*Parsed parameter file: the inference config (config.yaml).
+Examples: [v1.2.2 with InstaNovo+ refinement](https://github.com/Proteobench/ProteoBench/blob/main/test/params/denovo/instanovo/config_v1_2_2.yaml),
+[v1.2.2 InstaNovo+ only](https://github.com/Proteobench/ProteoBench/blob/main/test/params/denovo/instanovo/config_v1_2_2_diffusion_only.yaml),
+[older flat config](https://github.com/Proteobench/ProteoBench/blob/main/test/params/denovo/instanovo/config.yaml).*
+
+Where several keys are listed, the first one present in the config is used. A field whose keys are
+all absent is left empty.
 
 | Parameter                | Parsed value |
 |--------------------------|-------------|
 | software_name            | InstaNovo (fixed) |
-| checkpoint               | Parsed from **instanovo_model** |
-| n_beams                  | Parsed from **num_beams** |
-| n_peaks                  | Not parsed |
-| precursor_mass_tolerance | Not parsed |
-| min_peptide_length       | Not parsed |
+| software_version         | Parsed from **software_version** or **instanovo_version**; falls back to `1.2.2` when neither is present |
+| checkpoint               | Parsed from **instanovo_model** (or **model_path**, **model**). With InstaNovo+ refinement (**refine** set and an **instanovo_plus_model** named) both checkpoints are reported, e.g. `instanovo-v1.2.0; instanovoplus-v1.1.0`. InstaNovo+ run on its own reports **instanovo_plus_model** |
+| n_beams                  | Parsed from **num_beams** or **n_beams** |
+| n_peaks                  | Parsed from **n_peaks** |
+| precursor_mass_tolerance | Parsed from **precursor_mass_tol** or **precursor_mass_tolerance** (as written, without a unit); otherwise from **filter_precursor_ppm**, with the unit added (e.g. `20 ppm`) |
+| min_peptide_length       | Parsed from **min_peptide_len** or **min_length** |
 | max_peptide_length       | Parsed from **max_length** |
-| min_mz / max_mz          | Not parsed |
-| min_intensity / max_intensity | Not parsed |
-| tokens                   | Joined keys of **residue_remapping** |
+| min_mz / max_mz          | Parsed from **min_mz** / **max_mz** |
+| min_intensity            | Parsed from **min_intensity** |
+| max_intensity            | Not parsed |
+| tokens                   | Joined keys of **residues**. Not taken from **residue_remapping**, whose keys are input spellings that get rewritten, not model tokens; left empty when the config has no **residues** |
 | min_precursor_charge     | Not parsed |
 | max_precursor_charge     | Parsed from **max_charge** |
-| remove_precursor_tol     | Explicitly set to `None` (not present in InstaNovo's config) |
+| remove_precursor_tol     | Parsed from **remove_precursor_tol** |
 | isotope_error_range      | Parsed from **isotope_error_range** (stringified) |
-| decoding_strategy        | `"greedy search"` if **num_beams** == 1, else `"beam search"` |
+| decoding_strategy        | Checked in this order: `diffusion sampling` for InstaNovo+ run on its own (**diffusion_only** set, or only an **instanovo_plus_model** named); `knapsack beam search` if **use_knapsack** is set; `greedy search` if the number of beams is 1; `beam search` for any other number of beams; otherwise from **decoding** (`greedy` or `beam`) |
 
 ### Pi-HelixNovo
 *Parsed parameter file: config.yaml

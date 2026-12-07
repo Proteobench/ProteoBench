@@ -975,10 +975,13 @@ def _load_mumdia(input_csv: str) -> pd.DataFrame:
     """
     Load a MuMDIA experiment-wide ``precursors.tsv``.
 
-    The table holds one row per precursor with one ``quantity_<run>`` column per run and, when the
-    cross-run normalisation ran, one ``normalised_<run>`` column per run (the same quantity scaled
-    by one factor per run). The normalised columns are used when present. The run columns are
-    renamed to the bare run name.
+    The table holds one row per precursor and up to three sets of per-run columns. They are used
+    in this order of preference, and the run columns are renamed to the bare run name:
+
+    - ``recipe_<run>``: the quantity of MuMDIA's default quantification recipe (after its
+      cross-run normalisation), written by MuMDIA versions after 0.17.0;
+    - ``normalised_<run>``: the cross-run precursor matrix, one factor per run;
+    - ``quantity_<run>``: the unnormalised quantity.
 
     Parameters
     ----------
@@ -991,10 +994,12 @@ def _load_mumdia(input_csv: str) -> pd.DataFrame:
         The loaded dataframe.
     """
     input_data_frame = pd.read_csv(input_csv, low_memory=False, sep="	")
-    prefixes = ("normalised_", "quantity_")
+    prefixes = ("recipe_", "normalised_", "quantity_")
     prefix = next((p for p in prefixes if any(c.startswith(p) for c in input_data_frame.columns)), None)
     if prefix is None:
-        raise ValueError("No quantity_<run> or normalised_<run> columns found; is this a MuMDIA precursors.tsv?")
+        raise ValueError(
+            "No recipe_<run>, normalised_<run> or quantity_<run> columns found; is this a MuMDIA precursors.tsv?"
+        )
     other = [c for c in input_data_frame.columns if c.startswith(prefixes) and not c.startswith(prefix)]
     input_data_frame = input_data_frame.drop(columns=other)
     input_data_frame.columns = [c[len(prefix) :] if c.startswith(prefix) else c for c in input_data_frame.columns]

@@ -136,10 +136,16 @@ def extract_params(
         f"{quant.get('window_centre')} integration window"
     )
     params.protein_inference = None
-    # The loader reads the `normalised_<run>` columns of precursors.tsv, which are written when the
-    # cross-run LFQ normalisation ran; `lfq_normalisation` of the manifest names its method.
-    normalisation = (experiment.get("lfq_normalisation") or {}).get("method")
-    params.abundance_normalization_ions = f"{normalisation} (one factor per run)" if normalisation else None
+    # The loader reads the `recipe_<run>` columns of precursors.tsv (MuMDIA versions after 0.17.0), whose
+    # normalisation `cross_run_normalisation` names, and the `normalised_<run>` columns of an older
+    # table, whose normalisation `lfq_normalisation` names. The manifest does not say which columns
+    # the uploaded table has, so both are reported when both ran.
+    methods = [
+        f"{(experiment.get(key) or {}).get('method')} ({columns})"
+        for key, columns in (("cross_run_normalisation", "recipe_<run>"), ("lfq_normalisation", "normalised_<run>"))
+        if (experiment.get(key) or {}).get("method")
+    ]
+    params.abundance_normalization_ions = "; ".join(methods) if methods else None
     predictors = [p for p in (fragment_predictor, models.get("rt_predictor")) if p]
     params.predictors_library = ", ".join(predictors) if predictors else None
 

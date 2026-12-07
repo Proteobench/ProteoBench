@@ -429,7 +429,7 @@ with the value the search used, defaults included.
 | min_precursor_mz, max_precursor_mz, min_fragment_mz, max_fragment_mz | not parsed |
 | quantification_method    | built from **quant.fragment_selection** and **quant.window_centre** |
 | protein_inference        | not parsed |
-| abundance_normalization_ions | **experiment.lfq_normalisation.method** (the normalisation of the `normalised_<run>` columns) |
+| abundance_normalization_ions | **experiment.cross_run_normalisation.method** (the normalisation of the `recipe_<run>` columns) and **experiment.lfq_normalisation.method** (that of the `normalised_<run>` columns), each when it ran |
 | predictors_library       | **model_identities.fragment_predictor** and **model_identities.rt_predictor** |
 | scan_window              | not parsed |
 

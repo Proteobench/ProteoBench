@@ -20,6 +20,19 @@ def test_normalised_columns_are_read_under_the_run_name():
     pd.testing.assert_series_equal(loaded[RUN], raw["normalised_" + RUN], check_names=False)
 
 
+def test_recipe_columns_are_preferred(tmp_path):
+    """Newer MuMDIA versions add recipe_<run>, the value of its default quantification recipe."""
+    raw = pd.read_csv(QUANT_FILE, sep="\t")
+    runs = [c[len("quantity_") :] for c in raw.columns if c.startswith("quantity_")]
+    for run in runs:
+        raw["recipe_" + run] = raw["quantity_" + run] * 0.5
+    path = tmp_path / "precursors.tsv"
+    raw.to_csv(path, sep="\t", index=False)
+    loaded = load_input_file(str(path), "MuMDIA")
+    assert not [c for c in loaded.columns if c.startswith(("recipe_", "quantity_", "normalised_"))]
+    pd.testing.assert_series_equal(loaded[RUN], raw["recipe_" + RUN], check_names=False)
+
+
 def test_quantity_columns_are_read_without_normalised_ones(tmp_path):
     raw = pd.read_csv(QUANT_FILE, sep="\t")
     path = tmp_path / "precursors.tsv"

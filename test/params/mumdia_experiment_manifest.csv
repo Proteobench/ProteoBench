@@ -24,7 +24,7 @@ min_fragment_mz,
 max_fragment_mz,
 quantification_method,"MS2 fragment areas, pattern_fit fragment selection, profile integration window"
 protein_inference,
-abundance_normalization_ions,median_ratio (one factor per run)
+abundance_normalization_ions,StableSet (recipe_<run>); median_ratio (normalised_<run>)
 predictors_library,"imported-library, deeplc-4.5.0-multihead-80"
 scan_window,
 postprocessing_performed,False

@@ -1,0 +1,17 @@
+[mapper]
+"precursor" = "Sequence"
+"stripped_sequence" = "Peptide"
+"charge" = "Charge"
+"q_value" = "Q-Value"
+
+[general]
+"contaminant_flag" = "Cont_"
+"decoy_flag" = true
+
+[run_mapper]
+
+[upload_info]
+"datapoint_file" = "precursors.tsv"
+"datapoint_file_description" = "Upload the experiment-wide `precursors.tsv` from the output folder of a MuMDIA search of all runs together (`mumdia run` with every file, or `mumdia run-experiment`)."
+"params_file" = "experiment_manifest.json"
+"params_file_description" = "Upload `experiment_manifest.json` from the same output folder."

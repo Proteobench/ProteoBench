@@ -398,6 +398,45 @@ Example [here](https://github.com/Proteobench/ProteoBench/blob/main/test/params/
 
 \*For the Mascot path, the code first sets `allowed_miscleavages` from **PFA**, but a subsequent chained assignment immediately overwrites it with the **ERRORTOLERANT** flag value (also stored as a separate, undocumented `second_pass` field). The final stored value is therefore always the ERRORTOLERANT flag, not the PFA-derived value — this looks like an unintentional bug rather than intended behavior.
 
+### MuMDIA
+*File parsed: `experiment_manifest.json`, written beside the report tables of a multi-run search.
+Example [here](https://github.com/Proteobench/ProteoBench/blob/main/test/params/mumdia_experiment_manifest.json).*
+
+`config_json` below is the resolved configuration the manifest stores as a JSON string: every key
+with the value the search used, defaults included.
+
+| Parameter                | Parsed value |
+|--------------------------|--------------|
+| software_name            | MuMDIA (fixed) |
+| software_version         | **mumdia_version** |
+| search_engine            | MuMDIA (fixed) |
+| search_engine_version    | **mumdia_version** |
+| ident_fdr_psm            | **experiment.report.q_threshold**: the experiment-wide precursor q-value that selects the rows of `precursors.tsv` |
+| ident_fdr_peptide        | not parsed (the peptide q-value is a column of the table, not a row filter) |
+| ident_fdr_protein        | not parsed (as above) |
+| enable_match_between_runs | True unless **experiment.mbr** is `none` |
+| precursor_mass_tolerance | **extract.prec_tol_ppm** of `config_json`, symmetric |
+| fragment_mass_tolerance  | **extract.frag_tol_ppm** of `config_json`, symmetric (the configured value; a search with mass calibration replaces it with a learned tolerance) |
+| enzyme                   | **digest.enzyme** of `config_json`; not parsed for an imported library |
+| allowed_miscleavages     | **digest.missed_cleavages**; not parsed for an imported library |
+| min_peptide_length       | **digest.min_len**; not parsed for an imported library |
+| max_peptide_length       | **digest.max_len**; not parsed for an imported library |
+| fixed_mods               | **peptidoforms.fixed_mods**; not parsed for an imported library |
+| variable_mods            | **peptidoforms.variable_mods**; not parsed for an imported library |
+| max_mods                 | **peptidoforms.max_variable_mods**; not parsed for an imported library |
+| min_precursor_charge     | **peptidoforms.charge_min**; not parsed for an imported library |
+| max_precursor_charge     | **peptidoforms.charge_max**; not parsed for an imported library |
+| min_precursor_mz, max_precursor_mz, min_fragment_mz, max_fragment_mz | not parsed |
+| quantification_method    | built from **quant.fragment_selection** and **quant.window_centre** |
+| protein_inference        | not parsed |
+| abundance_normalization_ions | **experiment.lfq_normalisation.method** (the normalisation of the `normalised_<run>` columns) |
+| predictors_library       | **model_identities.fragment_predictor** and **model_identities.rt_predictor** |
+| scan_window              | not parsed |
+
+A search is on an imported library when **model_identities.fragment_predictor** is
+`imported-library`. The library was then built outside the search, so its digestion settings are
+not in the manifest and are entered on the submission form.
+
 ### PEAKS
 *Parsed parameter file: parameters.txt
 Example [here](https://github.com/Proteobench/ProteoBench/blob/main/test/params/PEAKS_diaPASEF.txt).*

@@ -89,6 +89,7 @@ like) submit your results publicly.
 | Tool | Input file | Parameter file |
 |---|---|---|
 | AlphaDIA | `precursors.parquet/.tsv (v2+) or precursor.matrix.tsv + precursors.tsv (v1)` | `log_alphadia.txt` |
+| MuMDIA | `precursors.tsv` | `experiment_manifest.json` |
 | Custom | `custom_input.tsv` | — |
 | DIA-NN | `report.tsv or report.parquet` | `report.log.txt` |
 | FragPipe | `combined_ion.tsv` | `fragpipe.workflow` |
@@ -168,6 +169,19 @@ the Quantification option; define search parameters in "DB search". In "Quantifi
 Free" (individually or grouped by condition); in "Report", set both Precursor and Peptide FDR to 1%.
 Check "All Search Parameters" and the "Feature Vector CSV" (Label Free Quantification Exports, Export
 tab) once finished.
+:::
+
+:::{dropdown} MuMDIA
+1. Search all runs of the module together, in one `mumdia run` with every file (or
+   `mumdia run-experiment`), so that the experiment-wide report tables are written.
+2. Upload `precursors.tsv` from the output folder for scoring. ProteoBench reads the
+   `normalised_<run>` columns (the precursor quantity scaled by one factor per run) and falls back
+   to `quantity_<run>` when the table has none.
+3. Upload `experiment_manifest.json` from the same folder for public submission. It holds the
+   engine version and the resolved configuration.
+4. A search on an imported spectral library does not digest a FASTA, so the enzyme, peptide
+   lengths, modifications and charge range of the library are not in the manifest: fill them in on
+   the submission form.
 :::
 
 :::{dropdown} Custom format

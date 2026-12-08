@@ -115,7 +115,7 @@ with an error rather than silently ignoring it.
 
 ## Run your workflow
 
-The module currently accepts DIA-NN, AlphaDIA, and Spectronaut output (or a Custom tab-delimited
+The module currently accepts DIA-NN, AlphaDIA, Spectronaut and MuMDIA output (or a Custom tab-delimited
 format). Use the suggested parameters below for a fair comparison between tools, then follow
 [Your First Submission](../../your-first-submission/index.md) to upload, inspect, and (if you'd
 like) submit your results publicly.
@@ -140,6 +140,7 @@ like) submit your results publicly.
 | Tool | Input file | Parsed FDR column | Parameter file |
 |---|---|---|---|
 | AlphaDIA | `precursors.parquet` | qval | `log.txt` |
+| MuMDIA | `precursors.tsv` | q_value | `experiment_manifest.json` |
 | Custom | `custom_format.csv` | Q-Value | — |
 | DIA-NN | `report.tsv or report.parquet` | Lib.Q.Value | `report.log.txt` |
 | Spectronaut | `*.tsv` | EG.LibraryQvalue | `ExperimentSetupOverview.txt` |
@@ -187,6 +188,14 @@ precursor output.
    the report as `.tsv`.
 7. Upload the report `.tsv` for scoring and the accompanying `...Report.setup.txt` (in the same
    folder) for public submission.
+:::
+
+:::{dropdown} MuMDIA
+1. Search the three runs together in one `mumdia run` on the entrapment library.
+2. Upload the experiment-wide `precursors.tsv` for scoring. Its `q_value` column is the
+   experiment-wide precursor q-value; the table holds the precursors up to the report threshold
+   (1% by default).
+3. Upload `experiment_manifest.json` from the same output folder for public submission.
 :::
 
 :::{dropdown} Custom format

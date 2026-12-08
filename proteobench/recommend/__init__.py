@@ -76,6 +76,18 @@ _MIN_CORR = 0.3
 # Placeholder values some parsers write into text fields; treated as "unknown".
 _JUNK = frozenset({"0", "true", "false", "none", "nan", ""})
 
+# Logic checks for numeric suggestions: values cannot go below these (default 0: counts, masses,
+# tolerances) or above these (FDRs are fractions). A min_X also cannot pass max_X, and vice versa.
+_LOWER_BOUND = {
+    "min_precursor_charge": 1,
+    "max_precursor_charge": 1,
+    "min_peptide_length": 1,
+    "max_peptide_length": 1,
+    "n_beams": 1,
+    "n_peaks": 1,
+}
+_UPPER_BOUND = {"ident_fdr_psm": 1, "ident_fdr_peptide": 1, "ident_fdr_protein": 1}
+
 WEIGHTS = {"missing_tool": 3, "new_release": 3, "thin_tool": 2, "new_version": 2, "vary_parameter": 1}
 
 
@@ -476,6 +488,41 @@ def _evidence(df, param, metric, labels):
     return direction, reason
 
 
+def _can_move(param: str, direction: str, value: float, group: pd.DataFrame) -> bool:
+    """
+    Check that a tool's parameter value can logically move in a direction.
+
+    Parameters
+    ----------
+    param : str
+        Numeric parameter column, e.g. ``"min_precursor_charge"``.
+    direction : str
+        ``"higher"`` or ``"lower"``.
+    value : float
+        The tool's current value.
+    group : pd.DataFrame
+        The tool's datapoints, for the paired ``min_``/``max_`` parameter.
+
+    Returns
+    -------
+    bool
+        False when the move would break a bound (charge below 1, FDR above 1, ...) or cross the
+        tool's paired minimum or maximum.
+    """
+    if direction == "lower":
+        bound_ok = value > _LOWER_BOUND.get(param, 0)
+        pair = "min_" + param[4:] if param.startswith("max_") else None
+    else:
+        bound_ok = param not in _UPPER_BOUND or value < _UPPER_BOUND[param]
+        pair = "max_" + param[4:] if param.startswith("min_") else None
+    if not bound_ok:
+        return False
+    if pair is None or pair not in group:
+        return True
+    other = _numeric(group[pair]).dropna()
+    return not ((other >= value) if direction == "lower" else (other <= value)).any()
+
+
 def _vary_recs(df, module_id) -> list:
     """
     Suggest changing one parameter of an existing setup, with a direction.
@@ -543,6 +590,13 @@ def _vary_recs(df, module_id) -> list:
                         f"Few submissions in this module use a {direction} {label}, so this fills a gap in the "
                         f"post-hoc analysis (it needs at least {MIN_SPEARMAN_OBS} submissions to show a trend)."
                     )
+                current = module_num[group.index].median()
+                if not _can_move(param, direction, current, group):
+                    blocked = direction
+                    direction = "lower" if direction == "higher" else "higher"
+                    if not _can_move(param, direction, current, group):
+                        continue  # stuck between bounds, e.g. min charge 1 with max charge 1
+                    reason = f"A {blocked} {label} is not possible here, so this explores the other side."
                 text = (
                     f"Take an existing {tool} parameter setup and change only the {label}: try a {direction} value "
                     f"(all {tool} submissions so far use {typical}). {reason}"

@@ -971,6 +971,49 @@ def _load_alphadia_entrapment(input_csv: str) -> pd.DataFrame:
     return df
 
 
+def _load_mumdia(input_csv: str) -> pd.DataFrame:
+    """
+    Load a MuMDIA experiment-wide ``precursors.tsv``.
+
+    The table holds one row per precursor and up to three sets of per-run columns. They are used
+    in this order of preference, and the run columns are renamed to the bare run name:
+
+    - ``recipe_<run>``: the quantity of MuMDIA's default quantification recipe (after its
+      cross-run normalisation), written by MuMDIA versions after 0.17.0;
+    - ``normalised_<run>``: the cross-run precursor matrix, one factor per run;
+    - ``quantity_<run>``: the unnormalised quantity.
+
+    Parameters
+    ----------
+    input_csv : str
+        The path to the MuMDIA ``precursors.tsv`` file.
+
+    Returns
+    -------
+    pd.DataFrame
+        The loaded dataframe.
+    """
+    input_data_frame = pd.read_csv(input_csv, low_memory=False, sep="	")
+    prefixes = ("recipe_", "normalised_", "quantity_")
+    prefix = next((p for p in prefixes if any(c.startswith(p) for c in input_data_frame.columns)), None)
+    if prefix is None:
+        raise ValueError(
+            "No recipe_<run>, normalised_<run> or quantity_<run> columns found; is this a MuMDIA precursors.tsv?"
+        )
+    other = [c for c in input_data_frame.columns if c.startswith(prefixes) and not c.startswith(prefix)]
+    input_data_frame = input_data_frame.drop(columns=other)
+    input_data_frame.columns = [c[len(prefix) :] if c.startswith(prefix) else c for c in input_data_frame.columns]
+    # The precursor column is the peptidoform in ProForma bracket notation, without the charge.
+    input_data_frame["proforma"] = input_data_frame["precursor"]
+    # Entry names (protein) carry the species suffix, accessions (protein_ids) the contaminant prefix.
+    if "protein_ids" in input_data_frame.columns:
+        names, accessions = (
+            input_data_frame[column].astype(object).fillna("").astype(str) for column in ("protein", "protein_ids")
+        )
+        input_data_frame["protein"] = names + ";" + accessions
+    return input_data_frame
+
+
 def _load_custom_entrapment(input_csv: str) -> pd.DataFrame:
     """
     Load a Custom-format output file for the entrapment module.
@@ -1006,4 +1049,5 @@ _LOAD_FUNCTIONS = {
     "PEAKS": _load_peaks,
     "quantms": _load_quantms,
     "MetaMorpheus": _load_metamorpheus,
+    "MuMDIA": _load_mumdia,
 }

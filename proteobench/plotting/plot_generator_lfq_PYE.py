@@ -983,6 +983,7 @@ class LFQPYEPlotGenerator(LFQHYEPlotGenerator):
             "Proteome Discoverer": "#911eb4",
             "PEAKS": "#f032e6",
             "quantms": "#f5e830",
+            "MuMDIA": "#e6194b",
         },
         software_markers: Dict[str, str] = {
             "MaxQuant": "circle",
@@ -1003,6 +1004,7 @@ class LFQPYEPlotGenerator(LFQHYEPlotGenerator):
             "Proteome Discoverer": "hash",
             "PEAKS": "diamond-wide",
             "quantms": "hexagram",
+            "MuMDIA": "star-diamond",
         },
         mapping: Dict[str, str] = {"old": 10, "new": 20},
         highlight_color: str = "#d30067",
@@ -1099,6 +1101,7 @@ class LFQPYEPlotGenerator(LFQHYEPlotGenerator):
             "Proteome Discoverer": "#911eb4",
             "PEAKS": "#f032e6",
             "quantms": "#f5e830",
+            "MuMDIA": "#e6194b",
         },
         software_markers: Dict[str, str] = {
             "MaxQuant": "circle",
@@ -1119,6 +1122,7 @@ class LFQPYEPlotGenerator(LFQHYEPlotGenerator):
             "Proteome Discoverer": "hash",
             "PEAKS": "diamond-wide",
             "quantms": "hexagram",
+            "MuMDIA": "star-diamond",
         },
         mapping: Dict[str, str] = {"old": 10, "new": 20},
         highlight_color: str = "#d30067",

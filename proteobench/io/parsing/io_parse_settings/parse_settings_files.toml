@@ -28,6 +28,7 @@
 "MSAID" = "parse_settings_msaid.toml"
 "PEAKS" = "parse_settings_peaks.toml"
 "Custom" = "parse_settings_custom.toml"
+"MuMDIA" = "parse_settings_mumdia.toml"
 
 [quant_lfq_DIA_ion_diaPASEF]
 "DIA-NN" = "parse_settings_diann.toml"
@@ -38,6 +39,7 @@
 "AlphaDIA" = "parse_settings_alphadia.toml"
 "MSAID" = "parse_settings_msaid.toml"
 "Custom" = "parse_settings_custom.toml"
+"MuMDIA" = "parse_settings_mumdia.toml"
 "PEAKS" = "parse_settings_peaks.toml"
 
 [quant_lfq_DIA_ion_lowinput]
@@ -49,6 +51,7 @@
 "AlphaDIA" = "parse_settings_alphadia.toml"
 "MSAID" = "parse_settings_msaid.toml"
 "Custom" = "parse_settings_custom.toml"
+"MuMDIA" = "parse_settings_mumdia.toml"
 "PEAKS" = "parse_settings_peaks.toml"
 
 [quant_lfq_DIA_ion_Astral]
@@ -60,6 +63,7 @@
 "AlphaDIA" = "parse_settings_alphadia.toml"
 "MSAID" = "parse_settings_msaid.toml"
 "Custom" = "parse_settings_custom.toml"
+"MuMDIA" = "parse_settings_mumdia.toml"
 "PEAKS" = "parse_settings_peaks.toml"
 
 [quant_lfq_DDA_ion_Astral]
@@ -86,6 +90,7 @@
 "AlphaDIA" = "parse_settings_alphadia.toml"
 "MSAID" = "parse_settings_msaid.toml"
 "Custom" = "parse_settings_custom.toml"
+"MuMDIA" = "parse_settings_mumdia.toml"
 "PEAKS" = "parse_settings_peaks.toml"
 
 [quant_lfq_DIA_ion_plasma]
@@ -95,6 +100,7 @@
 "AlphaDIA" = "parse_settings_alphadia.toml"
 "PEAKS" = "parse_settings_peaks.toml"
 "Custom" = "parse_settings_custom.toml"
+"MuMDIA" = "parse_settings_mumdia.toml"
 
 [denovo_DDA_HCD]
 "AdaNovo" = "parse_settings_adanovo.toml"
@@ -115,6 +121,7 @@
 "DIA-NN" = "parse_settings_diann.toml"
 "AlphaDIA" = "parse_settings_alphadia.toml"
 "Custom" = "parse_settings_custom.toml"
+"MuMDIA" = "parse_settings_mumdia.toml"
 "Spectronaut" = "parse_settings_spectronaut.toml"
 
 [quant_lfq_DIA_ion_Astral_lowinput]
@@ -126,6 +133,7 @@
 "AlphaDIA" = "parse_settings_alphadia.toml"
 "MSAID" = "parse_settings_msaid.toml"
 "Custom" = "parse_settings_custom.toml"
+"MuMDIA" = "parse_settings_mumdia.toml"
 "PEAKS" = "parse_settings_peaks.toml"
 
 [quant_lfq_DIA_ion_timsTOF_lowinput]
@@ -137,4 +145,5 @@
 "AlphaDIA" = "parse_settings_alphadia.toml"
 "MSAID" = "parse_settings_msaid.toml"
 "Custom" = "parse_settings_custom.toml"
+"MuMDIA" = "parse_settings_mumdia.toml"
 "PEAKS" = "parse_settings_peaks.toml"

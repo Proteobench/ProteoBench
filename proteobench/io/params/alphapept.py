@@ -1,5 +1,6 @@
 """Parser for Alphapept yaml configuration files."""
 
+import os
 import pathlib
 from typing import Optional
 
@@ -8,8 +9,16 @@ import yaml
 
 from proteobench.io.params import ProteoBenchParameters
 
+MODIFICATION_MAPPING = {
+    "cC": "C[Carbamidomethyl]",
+    "oxM": "M[Oxidation]",
+    "a<^": "N-term[Acetyl]",
+}
 
-def extract_params(fname: pathlib.Path) -> ProteoBenchParameters:
+
+def extract_params(
+    fname: pathlib.Path, json_file=os.path.join(os.path.dirname(__file__), "json/Quant/quant_lfq_DDA_ion.json")
+) -> ProteoBenchParameters:
     """
     Extract parameters from an AlphaPept YAML configuration file.
 
@@ -32,7 +41,7 @@ def extract_params(fname: pathlib.Path) -> ProteoBenchParameters:
 
     # Extracting the summary data
     summary = record["summary"]
-    params = ProteoBenchParameters()
+    params = ProteoBenchParameters(filename=json_file)
 
     # Set software details
     params.software_name = "AlphaPept"
@@ -50,12 +59,12 @@ def extract_params(fname: pathlib.Path) -> ProteoBenchParameters:
     mods_fixed = fasta["mods_fixed"]
     mods_fixed.extend(fasta["mods_fixed_terminal"])
     mods_fixed.extend(fasta["mods_fixed_terminal_prot"])
-    params.fixed_mods = ",".join(mods_fixed)
+    params.fixed_mods = ", ".join(MODIFICATION_MAPPING.get(mod, mod) for mod in mods_fixed)
 
     mods_variable = fasta["mods_variable"]
     mods_variable.extend(fasta["mods_variable_terminal"])
-    mods_variable.extend(fasta["mods_variable_terminal"])
-    params.variable_mods = ",".join(mods_variable)
+    mods_variable.extend(fasta["mods_variable_terminal_prot"])
+    params.variable_mods = ", ".join(MODIFICATION_MAPPING.get(mod, mod) for mod in mods_variable)
 
     params.max_mods = fasta["n_modifications_max"]
     params.min_peptide_length = fasta["pep_length_min"]
@@ -79,6 +88,13 @@ def extract_params(fname: pathlib.Path) -> ProteoBenchParameters:
     params.min_precursor_charge = record["features"]["iso_charge_min"]
     params.max_precursor_charge = record["features"]["iso_charge_max"]
     params.enable_match_between_runs = record["workflow"]["match"]  # Check if matching is enabled
+    # Format quantification settings as a dictionary
+    _quant = record.get("quantification", {})
+    params.quantification_method = {
+        "lfq_ratio_min": _quant.get("lfq_ratio_min"),
+        "max_lfq": _quant.get("max_lfq"),
+        "mode": _quant.get("mode"),
+    }
     params.abundance_normalization_ions = None  # No normalization in AlphaPept
     params.fill_none()
     return params

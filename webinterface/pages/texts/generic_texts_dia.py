@@ -49,6 +49,19 @@ class WebpageTexts:
             add changes in your search parameters here, that are not obvious from the parameter file.
             """
 
+        warning_archived = """This module is in ARCHIVED phase. The figure presented below 
+            and the metrics calculation will no longer be updated. See module documentation 
+            for more details.
+            """
+
+        warning_alpha = """This module is in ALPHA phase. It  remains to be fully discussed 
+            with experts and should be used with caution.
+            """
+
+        warning_beta = """This module is in BETA phase. The figure presented below and 
+            the metrics calculation may change in the near future.
+            """
+
     class Help:
         """
         Help texts for the DIA quantification - precursor ions module.
@@ -56,7 +69,7 @@ class WebpageTexts:
 
         input_file = """
             Output file of the software tool. More information on the accepted format can
-            be found [here](https://proteobench.readthedocs.io/en/latest/modules/3-DIA-Quantification-ion-level/)
+            be found [here](https://proteobench.readthedocs.io/en/latest/modules/)
             """
 
         pull_req = """
@@ -66,7 +79,7 @@ class WebpageTexts:
         input_format = """
             Please select the software you used to generate the results. If it is not yet
             implemented in ProteoBench, you can use a tab-delimited format that is described
-            further [here](https://proteobench.readthedocs.io/en/latest/modules/3-DIA-Quantification-ion-level/)
+            further [here](https://proteobench.readthedocs.io/en/latest/modules/)
         """
 
         parse_button = """
@@ -75,6 +88,6 @@ class WebpageTexts:
 
         meta_data_file = """
             Please add a file with meta data that contains all relevant information about
-            your search parameters. See [here](https://proteobench.readthedocs.io/en/latest/modules/3-DIA-Quantification-ion-level/)
+            your search parameters. See [here](https://proteobench.readthedocs.io/en/latest/modules/)
             for all compatible parameter files.
         """

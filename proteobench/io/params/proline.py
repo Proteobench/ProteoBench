@@ -8,6 +8,7 @@ Relevant information in sheets:
 - "Quant config"
 """
 
+import os
 import re
 from pathlib import Path
 from typing import List
@@ -15,6 +16,7 @@ from typing import List
 import pandas as pd
 
 from proteobench.io.params import ProteoBenchParameters
+from proteobench.io.params.maxquant import _homogenize_mods
 
 # Column names for different sheets in the Excel file
 use_columns = {
@@ -78,7 +80,9 @@ def find_min_pep_length(string: str) -> int:
     return int(min_length)
 
 
-def extract_params(fname: str) -> ProteoBenchParameters:
+def extract_params(
+    fname: str, json_file=os.path.join(os.path.dirname(__file__), "json/Quant/quant_lfq_DDA_ion.json")
+) -> ProteoBenchParameters:
     """
     Parse Proline Studio parameter file (Excel) and extract relevant parameters.
 
@@ -92,7 +96,7 @@ def extract_params(fname: str) -> ProteoBenchParameters:
     ProteoBenchParameters
         The extracted parameters encapsulated in a `ProteoBenchParameters` object.
     """
-    params = ProteoBenchParameters()
+    params = ProteoBenchParameters(filename=json_file)
     excel = pd.ExcelFile(fname)
 
     # Parse the "Search settings and infos" sheet
@@ -114,8 +118,8 @@ def extract_params(fname: str) -> ProteoBenchParameters:
     params.search_engine_version = sheet.loc[0, "software_version"]
     params.enzyme = sheet.loc[0, "enzymes"]
     params.allowed_miscleavages = sheet.loc[0, "max_missed_cleavages"]
-    params.fixed_mods = sheet.loc[0, "fixed_ptms"]
-    params.variable_mods = sheet.loc[0, "variable_ptms"]
+    params.fixed_mods = _homogenize_mods(sheet.loc[0, "fixed_ptms"], sep="; ")
+    params.variable_mods = _homogenize_mods(sheet.loc[0, "variable_ptms"], sep="; ")
     _precursor_mass_tolerance = sheet.loc[0, "peptide_mass_error_tolerance"]
     params.precursor_mass_tolerance = f"[-{_precursor_mass_tolerance}, {_precursor_mass_tolerance}]"
     _fragment_mass_tolerance = sheet.loc[0, "fragment_mass_error_tolerance"]
@@ -146,6 +150,11 @@ def extract_params(fname: str) -> ProteoBenchParameters:
     sheet = excel.parse(sheet_name, dtype="object", index_col=0)
     enable_match_between_runs = sheet.index.str.contains("cross assignment").any()
     params.enable_match_between_runs = bool(enable_match_between_runs)
+    # Find the value where the index contains "peptides selection method"
+    peptide_selection_method_row = sheet.index[sheet.index.str.contains("peptides selection method")].tolist()
+    params.protein_inference = (
+        sheet.loc[peptide_selection_method_row[0]].iloc[0].lower() if peptide_selection_method_row else None
+    )
 
     # Try to extract software version from "Dataset statistics and infos" sheet
     try:
@@ -183,5 +192,6 @@ if __name__ == "__main__":
         data_dict = params.__dict__
         series = pd.Series(data_dict)
 
+        print(series)
         # Write the Series to a CSV file
         series.to_csv(file.with_suffix(".csv"))

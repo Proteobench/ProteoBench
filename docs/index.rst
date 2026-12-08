@@ -6,15 +6,18 @@ Home
 #####
 
 .. toctree::
-    :maxdepth: 1
+    :maxdepth: 3
     :hidden:
-    :glob:
 
     Home <self>
-    Learn more <general-information/index.rst>
-    Benchmarking modules <available-modules/index.rst>
-    Developer guide <developer-guide/index.rst>
-    Contributing <contributing.rst>
+    about/index
+    your-first-submission/index
+    about/faq
+    modules/index
+    concepts/index
+    contributing/index
+    contact
+    Manuscript <https://doi.org/10.64898/2025.12.09.692895>
 
 .. div:: landing-title
     :style: padding: 2rem 2rem 4rem 2rem; background: rgb(49, 65, 89); clip-path: polygon(0px 0px, 100% 0%, 100% 100%, 0% calc(100% - 3rem)); -webkit-clip-path: polygon(0px 0px, 100% 0%, 100% 100%, 0% calc(100% - 3rem));
@@ -37,13 +40,6 @@ Home
 
             ProteoBench is an open platform for benchmarking proteomics data analysis workflows.
 
-            .. button-link:: #proteobench-in-5-steps
-                :outline:
-                :color: white
-                :class: sd-px-4 sd-fs-5
-
-                Get Started
-
 
 ProteoBench in 5 steps
 =======================
@@ -58,180 +54,66 @@ ProteoBench in 5 steps
 5. **Compare your workflow run** with validated benchmark runs
 
 
-.. button-link:: https://proteobench.cubimed.rub.de/
-    :class: sd-px-4
-    :color: primary
-
-    ProteoBench Web App :fas:`external-link-alt`
-
-
-
-Available ProteoBench modules
-==============================
-
-.. For card colors, use:
-.. proposed: info
-.. in development: primary
-.. active: success
-.. archived: warning
-.. withdrawn: danger
-
 .. grid::
+    :gutter: 2
 
-    .. grid-item-card:: Label-free quantification of precursor ions with DDA (QExactive)
-        :columns: 6 6 4 4
-        :padding: 1
-        :link: https://proteobench.cubimed.rub.de/Quant_LFQ_DDA_ion_QExactive
+    .. grid-item::
 
-        :bdg-success:`active`
-        ^^^
-        Benchmark the ion-level quantification accuracy of label-free data dependent acquisition
-        workflows using a multi-species sample
+        .. button-link:: https://proteobench.cubimed.rub.de/
+            :class: sd-px-4
+            :color: primary
+            :expand:
 
-    .. grid-item-card:: Label-free quantification of peptidoforms with DDA (QExactive)
-        :columns: 6 6 4 4
-        :padding: 1
-        :link: https://proteobench.cubimed.rub.de/Quant_LFQ_DDA_peptidoform
+            ProteoBench Web App :fas:`external-link-alt`
 
-        :bdg-success:`active`
-        ^^^
-        Benchmark the peptidoform-level quantification accuracy of label-free data dependent
-        acquisition workflows using a multi-species sample. Data associated to this module is the same as for the module Quant LFQ DDA precursors (QExactive).
+    .. grid-item::
 
-    .. grid-item-card:: Label-free quantification of precursor ions with DDA (Astral)
-        :columns: 6 6 4 4
-        :padding: 1
-        :link: https://proteobench.cubimed.rub.de/Quant_LFQ_DIA_ion_Astral
+        .. button-ref:: your-first-submission/index
+            :ref-type: doc
+            :class: sd-px-4
+            :color: success
+            :expand:
 
-        :bdg-success:`active`
-        ^^^
-        Benchmark the ion-level quantification accuracy of label-free data dependent acquisition
-        workflows using a multi-species sample
+            Quickstart: Your First Submission
 
-    .. grid-item-card:: Label-free quantification of precursor ions with DIA-PASEF
-        :columns: 6 6 4 4
-        :padding: 1
-        :link: https://proteobench.cubimed.rub.de/Quant_LFQ_DIA_ion_diaPASEF
 
-        :bdg-success:`active`
-        ^^^
-        additional DIA ion-level module with DIA-PASEF data
 
-    .. grid-item-card:: Label-free quantification of precursor ions with Astral data
-        :columns: 6 6 4 4
-        :padding: 1
-        :link: https://proteobench.cubimed.rub.de/Quant_LFQ_DIA_ion_Astral
-
-        :bdg-success:`active`
-        ^^^
-        additional DIA ion-level module with Astral DIA data
-
-    .. grid-item-card:: Label-free quantification of precursor ions with DIA (AIF)
-        :columns: 6 6 4 4
-        :padding: 1
-        :link: https://proteobench.cubimed.rub.de/Quant_LFQ_DIA_ion_AIF
-
-        :bdg-success:`active`
-        ^^^
-        Benchmark the quantification accuracy of label-free data independent acquisition workflows (All-Ion Fragmentation - AIF)
-        using a multi-species sample analysed with an Orbitrap.
-        *A discussion on oxydation-related issues with the data used for this module can be found here:* https://github.com/orgs/Proteobench/discussions/641.
-
-    .. grid-item-card:: benchmark with Dynamic Organellar Mapping
-        :columns: 6 6 4 4
-        :padding: 1
-        :link: https://github.com/orgs/Proteobench/discussions/404
-
-        :bdg-info:`in development`
-        ^^^
-        Single-species benchmark using spacial proteomics
-
-    .. grid-item-card:: single-cell label free DIA quantification
-        :columns: 6 6 4 4
-        :padding: 1
-        :link: https://github.com/orgs/Proteobench/discussions/426
-
-        :bdg-info:`in development`
-        ^^^
-        benchmarking identification and quantification workflows for low-input and single cell proteomics (SCP)
-
-    .. grid-item-card:: De novo identification
-        :columns: 6 6 4 4
-        :padding: 1
-        :link: https://github.com/orgs/Proteobench/discussions/356
-
-        :bdg-info:`in development`
-        ^^^
-        Benchmark the identification sensitivity and specificity of de novo sequencing workflows
-
-    .. grid-item-card:: DDA identification - phosphopeptides
-        :columns: 6 6 4 4
-        :padding: 1
-        :link: https://github.com/orgs/Proteobench/discussions/625
-
-        :bdg-warning:`in discussion`
-        ^^^
-        Benchmark phosphopeptide identification workflows and assess their identification and localization accuracy
-
-    .. grid-item-card:: LFQ in Human Plasma
-        :columns: 6 6 4 4
-        :padding: 1
-        :link: https://github.com/orgs/Proteobench/discussions/659
-
-        :bdg-warning:`in discussion`
-        ^^^
-        Benchmarking with a high dynamic range multispecies dataset
-
-    .. grid-item-card:: Identification with DDA
-        :columns: 6 6 4 4
-        :padding: 1
-        :link: https://github.com/orgs/Proteobench/discussions/373
-
-        :bdg-warning:`in discussion`
-        ^^^
-        Benchmark the identification sensitivity and specificity of data dependent acquisition
-        workflows using an entrapment strategy
-
-.. button-ref:: available-modules/index
-    :ref-type: doc
-    :class: sd-px-4
-    :color: primary
-
-    Module descriptions
+.. include:: module_grid_generated.rst
 
 
 Join the ProteoBench community
 ===============================
 
 .. grid::
+    :gutter: 3
 
     .. grid-item-card::
         :columns: 12 4 4 4
         :img-top: ./_static/img/icons/workflow-run-validated-with-padding.svg
         :img-alt: A check-marked shield in an encircled gear
-        :class-card: sd-border-0
-        :class-footer: sd-border-0
-        :shadow: none
+        :shadow: md
         :text-align: center
 
-        Submit your results as a validated benchmark run to be shared with the community.
+        **Submit your results**
+
+        Share a validated benchmark run with the community and compare your workflow performance.
         +++
         .. button-link:: https://proteobench.cubimed.rub.de/
             :color: primary
             :expand:
 
-            :fas:`upload` Upload your results
+            :fas:`upload` Web App
 
     .. grid-item-card::
         :columns: 12 4 4 4
         :img-top: ./_static/img/icons/discussion-with-padding.svg
         :img-alt: Two speech bubbles
-        :class-card: sd-border-0
-        :class-footer: sd-border-0
-        :shadow: none
+        :shadow: md
         :text-align: center
 
-        Discuss modules, benchmarking runs, and comparisons with the community.
+        **Join discussions**
+
+        Connect with the community to discuss modules, benchmark runs, and analysis strategies.
         +++
         .. button-link:: https://github.com/orgs/Proteobench/discussions/
             :color: primary
@@ -243,12 +125,12 @@ Join the ProteoBench community
         :columns: 12 4 4 4
         :img-top: ./_static/img/icons/contribute-with-padding.svg
         :img-alt: A user with a development symbol (</>)
-        :class-card: sd-border-0
-        :class-footer: sd-border-0
-        :shadow: none
+        :shadow: md
         :text-align: center
 
-        Contribute to ProteoBench by developing new modules or improving existing ones.
+        **Contribute to development**
+
+        Help build ProteoBench by adding new modules or improving existing ones on GitHub.
         +++
         .. button-link:: https://github.com/Proteobench/ProteoBench
             :color: primary

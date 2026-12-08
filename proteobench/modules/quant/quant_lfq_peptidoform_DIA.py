@@ -7,7 +7,7 @@ from typing import Optional, Tuple
 import pandas as pd
 from pandas import DataFrame
 
-from proteobench.datapoint.quant_datapoint import QuantDatapoint
+from proteobench.datapoint.quant_datapoint import QuantDatapointHYE
 from proteobench.exceptions import (
     ConvertStandardFormatError,
     DatapointAppendError,
@@ -21,7 +21,7 @@ from proteobench.io.parsing.parse_peptidoform import load_input_file
 from proteobench.io.parsing.parse_settings import ParseSettingsBuilder
 from proteobench.modules.constants import MODULE_SETTINGS_DIRS
 from proteobench.modules.quant.quant_base_module import QuantModule
-from proteobench.score.quant.quantscores import QuantScores
+from proteobench.score.quantscoresHYE import QuantScoresHYE
 
 
 class DIAQuantPeptidoformModule(QuantModule):
@@ -46,12 +46,14 @@ class DIAQuantPeptidoformModule(QuantModule):
     """
 
     module_id = "quant_lfq_DIA_peptidoform"
+    y_axis_title: str = "Total number of peptidoforms quantified in the selected number of raw files"
 
     def __init__(
         self,
         token: str,
         proteobot_repo_name: str = "Proteobot/Results_quant_peptidoform_DIA",
         proteobench_repo_name: str = "Proteobench/Results_quant_peptidoform_DIA",
+        branch: Optional[str] = None,
     ):
         """
         Initialize the DIA Quantification Module for Peptidoform level Quantification.
@@ -75,6 +77,7 @@ class DIAQuantPeptidoformModule(QuantModule):
             proteobench_repo_name=proteobench_repo_name,
             parse_settings_dir=MODULE_SETTINGS_DIRS[self.module_id],
             module_id=self.module_id,
+            branch=branch,
         )
         self.precursor_column_name = "peptidoform"
 
@@ -95,7 +98,9 @@ class DIAQuantPeptidoformModule(QuantModule):
         input_format: str,
         user_input: dict,
         all_datapoints: Optional[pd.DataFrame],
-        default_cutoff_min_prec: int = 3,
+        default_cutoff_min_feature: int = 3,
+        input_file_secondary: str = None,
+        max_nr_observed: int = None,
     ) -> Tuple[DataFrame, DataFrame, DataFrame]:
         """
         Main workflow of the module for benchmarking workflow results.
@@ -110,8 +115,10 @@ class DIAQuantPeptidoformModule(QuantModule):
             User-provided parameters for plotting.
         all_datapoints : Optional[pd.DataFrame]
             DataFrame containing all data points from the repo.
-        default_cutoff_min_prec : int, optional
-            Minimum number of runs a precursor ion must be identified in. Defaults to 3.
+        default_cutoff_min_feature : int, optional
+            Minimum number of runs a peptidoform feature must be identified in. Defaults to 3.
+        input_file_secondary : str, optional
+            Path to a secondary input file (used for some formats like AlphaDIA).
 
         Returns
         -------
@@ -149,7 +156,7 @@ class DIAQuantPeptidoformModule(QuantModule):
 
         # Calculate quantification scores
         try:
-            quant_score = QuantScores(
+            quant_score = QuantScoresHYE(
                 self.precursor_column_name, parse_settings.species_expected_ratio(), parse_settings.species_dict()
             )
         except Exception as e:
@@ -163,8 +170,12 @@ class DIAQuantPeptidoformModule(QuantModule):
 
         # Generate current data point
         try:
-            current_datapoint = QuantDatapoint.generate_datapoint(
-                intermediate_metric_structure, input_format, user_input, default_cutoff_min_prec=default_cutoff_min_prec
+            current_datapoint = QuantDatapointHYE.generate_datapoint(
+                intermediate_metric_structure,
+                input_format,
+                user_input,
+                default_cutoff_min_feature=default_cutoff_min_feature,
+                max_nr_observed=max_nr_observed,
             )
         except Exception as e:
             raise DatapointGenerationError(f"Error generating datapoint: {e}")
@@ -180,3 +191,14 @@ class DIAQuantPeptidoformModule(QuantModule):
             all_datapoints,
             input_df,
         )
+
+    def get_plot_generator(self, y_axis_title: str = None):
+        """
+        Get the plot generator for this module.
+
+        Returns
+        -------
+        PlotGeneratorBase
+            The plot generator instance.
+        """
+        return super().get_plot_generator(y_axis_title=y_axis_title)

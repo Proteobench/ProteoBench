@@ -1,9 +1,9 @@
 [mapper]
 "Modified.Sequence" = "Sequence"
 "Run" = "Raw file"
-"Protein.Names" = "Proteins"
+"Protein.Ids" = "Proteins"
 "Precursor.Charge" = "Charge"
-"Precursor.Quantity" = "Intensity"
+"Precursor.Normalised" = "Intensity"
 
 [condition_mapper]
 "LFQ_Astral_DIA_15min_50ng_Condition_A_REP1" = "A"
@@ -37,3 +37,15 @@
 [general]
 "contaminant_flag" = "Cont_"
 "decoy_flag" = true
+
+[upload_info]
+"datapoint_file" = "report.tsv or report.parquet"
+"datapoint_file_description" = "Upload the DIA-NN report file (`report.tsv` or `report.parquet`)."
+"params_file" = "report.log.txt"
+"params_file_description" = "Upload the DIA-NN log file (`report.log.txt`)."
+
+[upload_info_overrides."FragPipe (DIA-NN quant)"]
+"datapoint_file" = "report.tsv or report.parquet"
+"datapoint_file_description" = "Upload the DIA-NN report file found in the `dia-quant-output` folder (`report.tsv` or `report.parquet`)."
+"params_file" = "fragpipe.workflow"
+"params_file_description" = "Upload the FragPipe workflow file (.workflow)."

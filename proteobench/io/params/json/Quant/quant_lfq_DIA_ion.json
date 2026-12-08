@@ -94,6 +94,26 @@
         "label": "Maximum precursor charge allowed",
         "placeholder": "None"
     },
+    "min_precursor_mz": {
+        "type": "text_input",
+        "label": "Minimum precursor m/z",
+        "placeholder": "None"
+    },
+    "max_precursor_mz": {
+        "type": "text_input",
+        "label": "Maximum precursor m/z",
+        "placeholder": "None"
+    },
+    "min_fragment_mz": {
+        "type": "text_input",
+        "label": "Minimum fragment m/z",
+        "placeholder": "None"
+    },
+    "max_fragment_mz": {
+        "type": "text_input",
+        "label": "Maximum fragment m/z",
+        "placeholder": "None"
+    },
     "quantification_method": {
         "type": "text_input",
         "label": "Quantification method",
@@ -117,6 +137,16 @@
     "scan_window": {
         "type": "text_input",
         "label": "Window scanning size",
+        "placeholder": "None"
+    },
+    "postprocessing_performed": {
+        "type": "checkbox",
+        "label": "Was any postprocessing applied to the results?",
+        "value": false
+    },
+    "postprocessing_description": {
+        "type": "text_input",
+        "label": "If yes, briefly describe the postprocessing performed",
         "placeholder": "None"
     }
 }

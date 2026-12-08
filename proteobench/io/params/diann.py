@@ -2,6 +2,7 @@
 DIA-NN parameter parsing.
 """
 
+import os
 import pathlib
 import re
 from typing import Any, List, Optional
@@ -10,6 +11,31 @@ import pandas as pd
 from packaging.version import Version
 
 from proteobench.io.params import ProteoBenchParameters
+
+MODIFICATION_MAPPING = {
+    # Command-line short forms
+    "unimod4": "C[Carbamidomethyl]",
+    # Descriptive forms
+    "Carbamidomethyl (C)": "C[Carbamidomethyl]",
+    "Cysteine carbamidomethylation": "C[Carbamidomethyl]",
+    "Oxidation (M)": "M[Oxidation]",
+    "Acetyl": "N-term[Acetyl]",
+    # UniMod short forms (from cfg-extracted log text)
+    "UniMod:4": "C[Carbamidomethyl]",
+    "UniMod:35": "M[Oxidation]",
+    "UniMod:1": "N-term[Acetyl]",
+    "UniMod:21": "S[Phospho], T[Phospho], Y[Phospho]",
+    "UniMod:121": "K[GG]",
+    # UniMod full forms with slash separators (from command-line parsing)
+    "UniMod:35/15.994915/M": "M[Oxidation]",
+    "UniMod:1/42.010565/*n": "N-term[Acetyl]",
+    "UniMod:21/79.966331/STY": "STY[Phospho]",
+    "UniMod:121/114.042927/K": "K[GG]",
+    # UniMod full forms with comma separators (alternative notation)
+    "UniMod:1,42.010565,*n": "N-term[Acetyl]",
+    "UniMod:21,79.966331,STY": "STY[Phospho]",
+    "UniMod:121,114.042927,K": "K[GG]",
+}
 
 # Regexes
 fragment_mass_tolerance_regex = r"Optimised mass accuracy: (\d*\.?\d+) ppm"
@@ -21,6 +47,10 @@ min_pep_len_regex = r"Min peptide length set to (\d+)"
 max_pep_len_regex = r"Max peptide length set to (\d+)"
 min_z_regex = r"Min precursor charge set to (\d+)"
 max_z_regex = r"Max precursor charge set to (\d+)"
+min_mz_prec_regex = r"Min precursor m/z set to (\d+)"
+max_mz_prec_regex = r"Max precursor m/z set to (\d+)"
+min_mz_frag_regex = r"Min fragment m/z set to (\d+)"
+max_mz_frag_regex = r"Max fragment m/z set to (\d+)"
 cleavage_regex = r"In silico digest will involve cuts at (.*)"
 cleavage_exc_regex = r"But excluding cuts at (.*)"
 missed_cleavages_regex = r"Maximum number of missed cleavages set to (\d+)"
@@ -30,9 +60,12 @@ fixed_mods_regex_2 = r"Modification (.*) with mass delta \d+\.*\d* at .+ will be
 var_mods_regex = r"Modification (.*) with mass delta \d+\.*\d* at .+ will be considered as variable"
 quant_mode_regex = r"(.*?) quantification mode"
 protein_inference_regex = r"Implicit protein grouping: (.*);"
+normalisation_disabled_regex = r"(Normalisation disabled)"
+deep_learning_library_regex = r"(Deep learning will be used to generate a new in silico spectral library)"
+loading_spectral_library_regex = r"(Loading spectral library)"
 
 # Flags
-enable_match_between_runs_regex = "MBR enabled"  # If present, MBR is enabled
+enable_match_between_runs_regex = r"(MBR enabled)|(reanalyse them)"  # If present, MBR is enabled
 
 PARAM_REGEX_DICT = {
     "ident_fdr_psm": fdr_regex,
@@ -62,6 +95,10 @@ PARAM_CMD_DICT = {
     "allowed_miscleavages": "missed-cleavages",
     "min_peptide_length": "min-pep-len",
     "max_peptide_length": "max-pep-len",
+    "min_fragment_mz": "min-fr-mz",
+    "max_fragment_mz": "max-fr-mz",
+    "min_precursor_mz": "min-pr-mz",
+    "max_precursor_mz": "max-pr-mz",
     "fixed_mods": "mod",
     "variable_mods": "var-mod",
     "max_mods": "var-mods",
@@ -218,7 +255,7 @@ def parse_setting(setting_name: str, setting_list: list) -> Any:
     return "".join(setting_list)
 
 
-def extract_with_regex(lines: List[str], regex) -> str:
+def extract_with_regex(lines: List[str], regex, search_all=False) -> str:
     """
     If no mass accuracy was specified in the cmd string, extract it from the log-file.
 
@@ -234,11 +271,16 @@ def extract_with_regex(lines: List[str], regex) -> str:
     str:
         The MS1 and MS2 mass accuracy specified in ppm.
     """
+    if search_all:
+        container = []
     for line in lines:
         regex_match = re.search(regex, line)
-        if regex_match:
-            match_str = regex_match.group(1)
-            return match_str
+        if search_all and regex_match:
+            container.append(regex_match.group(1))
+        if not search_all and regex_match:
+            return regex_match.group(1)
+    if search_all and container:
+        return container[-1]  # Return the last match if multiple matches are found
     return None
 
 
@@ -312,17 +354,28 @@ def parse_quantification_strategy(cmdline_dict: dict):
         return "QuantUMS high-precision"
 
 
-def parse_predictors_library(cmdline_dict: dict):
+def parse_predictors_library(cmdline_dict: dict, lines: Optional[List[str]] = None):
     """
     Parse the spectral library predictors from parsed execute command string.
 
     For now, only 'DIANN' and 'User defined speclib' are supported.
     In the future, the user might specify which algorithm was used for library generation.
 
+    When a ``--cfg`` file is used, ``--lib``/``--predictor`` are not visible on the
+    command line (they are set inside the cfg file instead). In that case, fall back
+    to the log body: the "Deep learning will be used to generate a new in silico
+    spectral library" line indicates DIA-NN predicted the library, while a
+    "Loading spectral library" line without that preceding message indicates a
+    user-supplied library was loaded directly.
+
     Parameters
     ----------
     cmdline_dict : dict
         Parsed execution command string.
+    lines : list[str], optional
+        All input lines from the DIA-NN log file, used as a fallback when the
+        library/predictor setting is not present in the command line (e.g. when
+        a ``--cfg`` file was used).
 
     Returns
     -------
@@ -334,11 +387,16 @@ def parse_predictors_library(cmdline_dict: dict):
     elif "lib" in cmdline_dict.keys():
         if not isinstance(cmdline_dict["lib"], bool):
             return {"RT": "User defined speclib", "IM": "User defined speclib", "MS2_int": "User defined speclib"}
+    elif lines is not None:
+        if extract_with_regex(lines, deep_learning_library_regex):
+            return {"RT": "DIANN", "IM": "DIANN", "MS2_int": "DIANN"}
+        elif extract_with_regex(lines, loading_spectral_library_regex):
+            return {"RT": "User defined speclib", "IM": "User defined speclib", "MS2_int": "User defined speclib"}
 
 
-def extract_cfg_parameter(lines: List[str], regex: str, cast_type: type = str, default=None):
+def extract_cfg_parameter(lines: List[str], regex: str, cast_type: type = str, default=None, search_all=False) -> Any:
     """Extract and cast a parameter using a regex pattern."""
-    match = extract_with_regex(lines, regex)
+    match = extract_with_regex(lines, regex, search_all=search_all)
     if match is None:
         return default
     try:
@@ -358,7 +416,19 @@ def extract_modifications(lines: List[str], regexes: List[str]) -> Optional[str]
     return ",".join(modifications).replace("\n", "") if modifications else None
 
 
-def extract_params(fname: str) -> ProteoBenchParameters:
+def normalize_enzyme(enzyme_str: str) -> str:
+    """Normalize enzyme string to a canonical form."""
+    if enzyme_str == "K*,R*":
+        return "Trypsin/P"
+    elif enzyme_str == "K*,R*,!P":
+        return "Trypsin"
+    else:
+        return enzyme_str
+
+
+def extract_params(
+    fname: str, json_file=os.path.join(os.path.dirname(__file__), "json/Quant/quant_lfq_DIA_ion.json")
+) -> ProteoBenchParameters:
     """
     Parse DIA-NN log file and extract relevant parameters.
 
@@ -381,6 +451,8 @@ def extract_params(fname: str) -> ProteoBenchParameters:
     ProteoBenchParameters
         The parsed ProteoBenchParameters object.
     """
+    print("JSON file used for DIA-NN parameters:", json_file)
+    print("\n" * 5)
     cfg_used = False
     # Some default and flag settings
     parameters = {
@@ -389,6 +461,14 @@ def extract_params(fname: str) -> ProteoBenchParameters:
         "enable_match_between_runs": False,
         "quantification_method": "QuantUMS high-precision",
         "protein_inference": "Genes",  # Default value, if not specified in the command line
+        "min_precursor_charge": 1,
+        "max_precursor_charge": 4,
+        "min_peptide_length": 7,
+        "max_peptide_length": 30,
+        "min_fragment_mz": 200,
+        "max_fragment_mz": 1800,
+        "min_precursor_mz": 300,
+        "max_precursor_mz": 1800,
     }
 
     try:
@@ -412,7 +492,7 @@ def extract_params(fname: str) -> ProteoBenchParameters:
 
     parameters["quantification_method"] = parse_quantification_strategy(cmdline_dict)
     parameters["protein_inference"] = parse_protein_inference_method(cmdline_dict)
-    parameters["predictors_library"] = parse_predictors_library(cmdline_dict)
+    parameters["predictors_library"] = parse_predictors_library(cmdline_dict, lines)
 
     # Parse most settings as possible from the execution command using PARAM_CMD_DICT for mapping.
     for proteobench_setting, cmd_setting in PARAM_CMD_DICT.items():
@@ -424,10 +504,12 @@ def extract_params(fname: str) -> ProteoBenchParameters:
 
     # Parse cut parameter to standard enzyme name
     if "enzyme" not in parameters.keys():  # This happens when running fragpipe-diann
-        parameters["enzyme"] = "cut"
+        parameters["enzyme"] = "Trypsin/P"
+    elif parameters["enzyme"] is True:  # bare --cut flag with no value = no-digestion mode
+        parameters["enzyme"] = "No digestion"
     elif parameters["enzyme"] == "K*,R*":
         parameters["enzyme"] = "Trypsin/P"
-    elif parameters["enzyme"] == "K*,R*,!*P":
+    elif parameters["enzyme"] == "K*,R*,!P":
         parameters["enzyme"] = "Trypsin"
 
     # If mass-acc flag is not present in cmdline string, extract it from the log file
@@ -458,10 +540,16 @@ def extract_params(fname: str) -> ProteoBenchParameters:
             + str(parameters["precursor_mass_tolerance"])
             + " ppm]"
         )
-
     # If scan window is not customely set, extract it from the log file
     parameters["scan_window"] = int(extract_with_regex(lines, scan_window_regex))
-    parameters["abundance_normalization_ions"] = None
+    if "no-norm" in cmdline_dict:
+        parameters["abundance_normalization_ions"] = "None"
+    if "global-norm" in cmdline_dict:
+        parameters["abundance_normalization_ions"] = "Global normalization"
+    if "sig-norm" in cmdline_dict:
+        parameters["abundance_normalization_ions"] = "RT & signal-dep. normalization"
+    else:
+        parameters["abundance_normalization_ions"] = "RT-dependent normalization"
 
     # If cfg file is used, extract the parameters from the free text below the cmd line.
     if cfg_used:
@@ -469,27 +557,51 @@ def extract_params(fname: str) -> ProteoBenchParameters:
         parameters.update(
             {
                 "ident_fdr_psm": extract_cfg_parameter(lines, fdr_regex, float),
-                "ident_fdr_protein": extract_cfg_parameter(lines, fdr_regex, float),
+                "ident_fdr_protein": None,
                 "enable_match_between_runs": bool(re.search(enable_match_between_runs_regex, "".join(lines))),
                 "enzyme": (
-                    f"{extract_cfg_parameter(lines, cleavage_regex) or ''},!{extract_cfg_parameter(lines, cleavage_exc_regex) or ''}"
+                    normalize_enzyme(
+                        f"{extract_cfg_parameter(lines, cleavage_regex) or ''},!{(extract_cfg_parameter(lines, cleavage_exc_regex) or '').strip('*')}"
+                    )
                 ),
                 "allowed_miscleavages": extract_cfg_parameter(lines, missed_cleavages_regex, int),
                 "min_peptide_length": extract_cfg_parameter(lines, min_pep_len_regex, int),
                 "max_peptide_length": extract_cfg_parameter(lines, max_pep_len_regex, int),
                 "min_precursor_charge": extract_cfg_parameter(lines, min_z_regex, int),
                 "max_precursor_charge": extract_cfg_parameter(lines, max_z_regex, int),
-                "max_mods": extract_cfg_parameter(lines, max_mods_regex, int),
-                "quantification_method": extract_cfg_parameter(lines, quant_mode_regex, str, "QuantUMS high-precision"),
+                "max_mods": extract_cfg_parameter(lines, max_mods_regex, int, default=0),
+                "quantification_method": extract_cfg_parameter(
+                    lines, quant_mode_regex, str, "QuantUMS high-precision", search_all=True
+                ),
                 "fixed_mods": extract_modifications(lines, PARAM_REGEX_DICT["fixed_mods"]),
                 "variable_mods": extract_modifications(lines, [PARAM_REGEX_DICT["variable_mods"]]),
+                "min_fragment_mz": extract_cfg_parameter(lines, min_mz_frag_regex, int),
+                "max_fragment_mz": extract_cfg_parameter(lines, max_mz_frag_regex, int),
+                "min_precursor_mz": extract_cfg_parameter(lines, min_mz_prec_regex, int),
+                "max_precursor_mz": extract_cfg_parameter(lines, max_mz_prec_regex, int),
             }
         )
+
+        if re.search(normalisation_disabled_regex, "".join(lines)):
+            parameters["abundance_normalization_ions"] = "None"
 
         protein_inference = extract_cfg_parameter(lines, protein_inference_regex)
         parameters["protein_inference"] = PROT_INF_MAP.get(protein_inference, "Genes")
 
-    return ProteoBenchParameters(**parameters)
+    # Map modification strings to ProForma-like notation
+    for mod_key in ("fixed_mods", "variable_mods"):
+        raw = parameters.get(mod_key)
+        if not raw or not isinstance(raw, str):
+            continue
+        mapped = []
+        for mod in raw.split(","):
+            mod = mod.strip()
+            mapped.append(MODIFICATION_MAPPING.get(mod, mod))
+        parameters[mod_key] = ", ".join(mapped)
+
+    params = ProteoBenchParameters(**parameters, filename=json_file)
+    params.fill_none()
+    return params
 
 
 if __name__ == "__main__":
@@ -499,6 +611,9 @@ if __name__ == "__main__":
         "../../../test/params/DIANN_WU304578_report.log.txt",
         "../../../test/params/DIANN_1.7.16.log.txt",
         "../../../test/params/DIANN_cfg_settings.txt",
+        "../../../test/params/DIANN_cfg_MBR.txt",
+        "../../../test/params/DIA-NN_cfg_directq.txt",
+        "../../../test/params/diann_weird_enzyme.txt",
     ]:
         file = pathlib.Path(fname)
         params = extract_params(file)

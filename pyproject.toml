@@ -18,38 +18,59 @@ keywords = ['proteomics', 'peptides', 'retention time', 'mass spectrometry']
 requires-python = ">=3.11"
 dynamic = ["version"]
 dependencies = [
-  "pandas",
+  "pandas[excel]",
   "openpyxl",
   "numpy>1.24.4",
-  "plotly==5.24.0",
+  "plotly>=6.0.0,<7.0.0",
   "upsetplot",
   "seaborn",
-  "streamlit>=1.31",
-  "streamlit_extras",
-  "streamlit-plotly-events",
+  "scipy",
   "matplotlib",
+  "scikit-learn",
+  "pyteomics",
+  "PyYAML",
   "toml",
   "PyGithub",
   "GitPython",
   "psm-utils",
+  "requests",
+  "beautifulsoup4",
 ]
 license = { file = "LICENSE" }
 name = "proteobench"
 readme = "README.md"
 
 [project.optional-dependencies]
-dev = ["black~=23.0", "jupyterlab", "notebook", "tqdm", "wget", "nox", "pytest"]
+dev = [
+  "black~=23.0",
+  "jupyterlab",
+  "ipywidgets",
+  "notebook",
+  "tqdm",
+  "wget",
+  "nox",
+  "pytest",
+  "flake8",
+  "flake8-bugbear",
+  "flake8-comprehensions",
+]
 docs = [
   "sphinx",
   "sphinx-design",
-  "sphinx-rtd-theme",
   "sphinx-autobuild",
   "myst-parser>=0.3.0",
-  "pydata-sphinx-theme",
+  "shibuya",
   "sphinx_new_tab_link",
   "sphinx_copybutton",
 ]
-web = ["streamlit>1.27", "scipy"]
+web = [
+  "streamlit>=1.58",
+  "streamlit-aggrid>=1.1.7",
+  "streamlit_extras",
+  "streamlit-plotly-events",
+  "streamlit-tour>=1.1.0",
+  "pmultiqc>=0.0.33",
+]
 
 [project.urls]
 "Bug Tracker" = "https://github.com/ProteoBench/ProteoBench/issues/"
@@ -64,7 +85,7 @@ build-backend = "setuptools.build_meta"
 # used to pick up the version from the git tags or the latest commit.
 
 [tool.setuptools.packages.find]
-include = ["proteobench"]
+include = ["proteobench*"]
 
 [tool.isort]
 profile = "black"

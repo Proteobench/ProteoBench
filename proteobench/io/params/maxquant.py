@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import collections
 import logging
+import os
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -13,6 +14,54 @@ import pandas as pd
 from proteobench.io.params import ProteoBenchParameters
 
 logger = logging.getLogger()
+
+# Fallback mapping for modifications without parenthesized residue specifiers
+MODIFICATION_MAPPING = {
+    "Cys-Cys": "C[Disulfide]",
+    "Cysteinyl": "C[Cysteinyl]",
+    "Cysteinyl - carbamidomethyl": "C[Cysteinyl + Carbamidomethyl]",
+}
+
+
+def _homogenize_mod(mod_str: str) -> str:
+    """Convert MaxQuant modification format to ProForma-like notation.
+
+    MaxQuant format: ``{modname} ({residues})``
+    where residues can be single letters (``M``), multi-letter (``STY`` - one per letter),
+    or terminal qualifiers (``N-term``, ``Protein N-term``, ``C-term``, ``Protein C-term``).
+
+    Examples:
+        ``Carbamidomethyl (C)`` -> ``C[Carbamidomethyl]``
+        ``Phospho (STY)`` -> ``S[Phospho], T[Phospho], Y[Phospho]``
+        ``Acetyl (Protein N-term)`` -> ``Protein N-term[Acetyl]``
+    """
+    mod_str = mod_str.strip()
+    # Find the last parenthesized group as the residue specifier
+    idx = mod_str.rfind("(")
+    if idx == -1:
+        return MODIFICATION_MAPPING.get(mod_str, mod_str)
+    name = mod_str[:idx].strip()
+    residues = mod_str[idx + 1 :].rstrip(")").strip()
+    # Terminal qualifiers
+    lower = residues.lower()
+    if "n-term" in lower or "c-term" in lower:
+        return f"{residues}[{name}]"
+    # Amino acid residues: expand each letter
+    parts = [f"{aa}[{name}]" for aa in residues]
+    return ", ".join(parts)
+
+
+def _homogenize_mods(raw_mods: str, sep: str = ",") -> str:
+    """Parse and homogenize a separator-delimited modification string."""
+    if not raw_mods or not raw_mods.strip():
+        return ""
+    mapped = []
+    for mod in raw_mods.split(sep):
+        mod = mod.strip()
+        if not mod:
+            continue
+        mapped.append(_homogenize_mod(mod))
+    return ", ".join(mapped)
 
 
 def extend_tuple(t, target_length: int):
@@ -213,7 +262,9 @@ def build_Series_from_records(records, index_length=4):
     return pd.Series((v for (k, v) in records), index=idx)
 
 
-def extract_params(fname, ms2frac="FTMS") -> ProteoBenchParameters:
+def extract_params(
+    fname, ms2frac="FTMS", json_file=os.path.join(os.path.dirname(__file__), "json/Quant/quant_lfq_DDA_ion.json")
+) -> ProteoBenchParameters:
     """
     Extract parameters from a MaxQuant XML file.
 
@@ -229,7 +280,7 @@ def extract_params(fname, ms2frac="FTMS") -> ProteoBenchParameters:
     ProteoBenchParameters
         The extracted parameters.
     """
-    params = ProteoBenchParameters()
+    params = ProteoBenchParameters(filename=json_file)
 
     record = read_file(fname)
     # select ms2 fragmentation method specified by parameter
@@ -255,7 +306,20 @@ def extract_params(fname, ms2frac="FTMS") -> ProteoBenchParameters:
         fragment_mass_tolerance = f"{fragment_mass_tolerance} ppm"
     fragment_mass_tolerance = f"[-{fragment_mass_tolerance}, {fragment_mass_tolerance}]"
     params.fragment_mass_tolerance = fragment_mass_tolerance
-    params.enzyme = record.loc[("parameterGroups", "parameterGroup", "enzymes", "string")].squeeze()
+    params.enzyme = pd.Series(record.loc[("parameterGroups", "parameterGroup", "enzymes", "string")]).squeeze()
+    semi_enzymatic = int(record.loc[("parameterGroups", "parameterGroup", "enzymeMode")].squeeze())
+
+    # enzyme mode 0: Fully specific
+    # enzyme mode 1: Semi specific free N terminus
+    # enzyme mode 2: Semi specific free C terminus
+    # enzyme mode 3: Semi specific
+    # enzyme mode 4: Unspecific
+    # enzyme mode 5: No digestion
+    if semi_enzymatic == 0:
+        params.semi_enzymatic = False
+    else:
+        params.semi_enzymatic = True
+
     params.allowed_miscleavages = int(
         record.loc[pd.IndexSlice["parameterGroups", "parameterGroup", "maxMissedCleavages", :]].squeeze()
     )
@@ -270,21 +334,23 @@ def extract_params(fname, ms2frac="FTMS") -> ProteoBenchParameters:
     if params.software_version > "1.6.0.0":
         fixed_mods = record.loc[pd.IndexSlice["parameterGroups", "parameterGroup", "fixedModifications", :]].squeeze()
         if isinstance(fixed_mods, str):
-            params.fixed_mods = fixed_mods
+            fixed_mods_raw = fixed_mods
         else:
-            params.fixed_mods = ",".join(fixed_mods)
+            fixed_mods_raw = ",".join(fixed_mods)
     else:
         fixed_mods = record.loc[pd.IndexSlice["fixedModifications", :]].squeeze()
         if isinstance(fixed_mods, str):
-            params.fixed_mods = fixed_mods
+            fixed_mods_raw = fixed_mods
         else:
-            params.fixed_mods = ",".join(fixed_mods)
+            fixed_mods_raw = ",".join(fixed_mods)
+    params.fixed_mods = _homogenize_mods(fixed_mods_raw)
 
     variable_mods = record.loc[pd.IndexSlice["parameterGroups", "parameterGroup", "variableModifications", :]].squeeze()
     if isinstance(variable_mods, str):
-        params.variable_mods = variable_mods
+        variable_mods_raw = variable_mods
     else:
-        params.variable_mods = ",".join(variable_mods)
+        variable_mods_raw = ",".join(variable_mods)
+    params.variable_mods = _homogenize_mods(variable_mods_raw)
     params.max_mods = int(record.loc[("parameterGroups", "parameterGroup", "maxNmods")].squeeze())
     params.min_precursor_charge = None
     params.max_precursor_charge = int(

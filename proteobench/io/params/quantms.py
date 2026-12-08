@@ -8,6 +8,7 @@ are taken from the SDRF file.
 
 import json
 import logging
+import os
 import pathlib
 from typing import IO, Tuple, Union
 
@@ -15,6 +16,7 @@ import pandas as pd
 import yaml
 
 from proteobench.io.params import ProteoBenchParameters
+from proteobench.io.params.maxquant import _homogenize_mods
 
 logger = logging.getLogger(__name__)
 
@@ -126,7 +128,12 @@ def load_files(file1: IO, file2: IO, file3: IO = None) -> Tuple[dict, Union[pd.D
     return versions, sdrf, pipeline_params
 
 
-def extract_params(file1: IO, file2: IO, file3: IO = None) -> ProteoBenchParameters:
+def extract_params(
+    file1: IO,
+    file2: IO,
+    file3: IO = None,
+    json_file=os.path.join(os.path.dirname(__file__), "json/Quant/quant_lfq_DDA_ion.json"),
+) -> ProteoBenchParameters:
     """
     Extract parameters from the parsed SDRF and version file. We use both the parsed
     SDRF file and the yaml file of versions to extract the parameters. The function
@@ -152,7 +159,7 @@ def extract_params(file1: IO, file2: IO, file3: IO = None) -> ProteoBenchParamet
     """
     versions, sdrf, pipeline_params = load_files(file1, file2, file3)
 
-    params = ProteoBenchParameters()
+    params = ProteoBenchParameters(filename=json_file)
     params.software_name = "quantms"
     try:
         params.software_version = versions["Workflow"]["bigbio/quantms"]
@@ -179,11 +186,12 @@ def extract_params(file1: IO, file2: IO, file3: IO = None) -> ProteoBenchParamet
         params.search_engine_version = ",".join(engines_version)
 
     params.enzyme = pipeline_params["enzyme"]
+    params.semi_enzymatic = pipeline_params["num_enzyme_termini"] != "fully"
     # "fdr_level": "psm_level_fdrs",
     params.ident_fdr_psm = pipeline_params["psm_level_fdr_cutoff"]
     params.ident_fdr_protein = pipeline_params["protein_level_fdr_cutoff"]
-    params.variable_mods = pipeline_params["variable_mods"]
-    params.fixed_mods = pipeline_params["fixed_mods"]
+    params.variable_mods = _homogenize_mods(pipeline_params["variable_mods"])
+    params.fixed_mods = _homogenize_mods(pipeline_params["fixed_mods"])
     params.max_mods = pipeline_params["max_mods"]
     params.min_precursor_charge = pipeline_params["min_precursor_charge"]
     params.max_precursor_charge = pipeline_params["max_precursor_charge"]
@@ -200,12 +208,13 @@ def extract_params(file1: IO, file2: IO, file3: IO = None) -> ProteoBenchParamet
     params.protein_inference = pipeline_params["protein_inference_method"]
     # if off-targets are allowed, not identified peaks can be used for quantification
     params.enable_match_between_runs = not pipeline_params["targeted_only"]
+    params.abundance_normalization_ions = bool(pipeline_params["normalize"])
 
     # maybe (also) in sdrf infos?
     # params.quantification_method =
     # params.protein_inference =
-    # params.abundance_normalization_ions =
 
+    params.fill_none()
     return params
 
 
@@ -261,7 +270,7 @@ if __name__ == "__main__":
             assert _versions == versions
             assert _sdrf.equals(sdrf)
             assert _pipeline_params == pipeline_params
-            # display(params.__dict__)
+            # display(params.__dict__)  # Removed debug output
 
     # Convert the extracted parameters to a dictioPnary and then to a pandas Series
     # data_dict = params.__dict__

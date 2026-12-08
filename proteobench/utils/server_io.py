@@ -1,3 +1,4 @@
+import inspect
 import io
 import json
 import os
@@ -8,15 +9,20 @@ import pandas as pd
 import requests
 import toml
 from bs4 import BeautifulSoup
-from tqdm import tqdm
 
-from proteobench.modules.quant.quant_lfq_ion_DDA import DDAQuantIonModule
-from proteobench.modules.quant.quant_lfq_ion_DIA_AIF import DIAQuantIonModule
+from proteobench.modules.denovo.denovo_DDA_HCD import DDAHCDDeNovoModule
+from proteobench.modules.quant.quant_lfq_ion_DDA_Astral import DDAQuantIonAstralModule
+from proteobench.modules.quant.quant_lfq_ion_DDA_QExactive import (
+    DDAQuantIonModuleQExactive,
+)
+from proteobench.modules.quant.quant_lfq_ion_DIA_AIF import DIAQuantIonModuleAIF
 from proteobench.modules.quant.quant_lfq_ion_DIA_Astral import DIAQuantIonModuleAstral
+from proteobench.modules.quant.quant_lfq_ion_DIA_Plasma import DIAQuantIonModulePlasma
+from proteobench.modules.quant.quant_lfq_ion_DIA_ZenoTOF import DIAQuantIonModuleZenoTOF
 from proteobench.modules.quant.quant_lfq_ion_DIA_diaPASEF import (
     DIAQuantIonModulediaPASEF,
 )
-from proteobench.modules.quant.quant_lfq_ion_DIA_singlecell import (
+from proteobench.modules.quant.quant_lfq_ion_DIA_lowinput import (
     DIAQuantIonModulediaSC,
 )
 from proteobench.modules.quant.quant_lfq_peptidoform_DDA import (
@@ -28,14 +34,108 @@ from proteobench.modules.quant.quant_lfq_peptidoform_DIA import (
 
 # Dictionary mapping module name strings to their classes
 MODULE_CLASSES = {
-    "DDAQuantIonModule": DDAQuantIonModule,
-    "DIAQuantIonModule": DIAQuantIonModule,
+    "DDAQuantIonModuleQExactive": DDAQuantIonModuleQExactive,
+    "DDAQuantIonAstralModule": DDAQuantIonAstralModule,
+    "DIAQuantIonModuleAIF": DIAQuantIonModuleAIF,
     "DIAQuantIonModuleAstral": DIAQuantIonModuleAstral,
     "DIAQuantIonModulediaPASEF": DIAQuantIonModulediaPASEF,
+    "DIAQuantIonModuleZenoTOF": DIAQuantIonModuleZenoTOF,
     "DIAQuantIonModulediaSC": DIAQuantIonModulediaSC,
+    "DIAQuantIonModulePlasma": DIAQuantIonModulePlasma,
     "DDAQuantPeptidoformModule": DDAQuantPeptidoformModule,
     "DIAQuantPeptidoformModule": DIAQuantPeptidoformModule,
+    "DDAHCDDeNovoModule": DDAHCDDeNovoModule,
 }
+
+# Keys a caller may place in a submission_settings dict that are forwarded to the module's
+# `benchmarking()` only when that module actually accepts them. The module families expose
+# deliberately different knobs -- quant takes `default_cutoff_min_feature` and
+# `max_nr_observed`, de novo takes `evaluation_type` -- so forwarding any of them
+# unconditionally raises TypeError for whichever family the caller is not using.
+OPTIONAL_BENCHMARKING_KEYS = (
+    "default_cutoff_min_feature",
+    "evaluation_type",
+    "max_nr_observed",
+    "input_file_secondary",
+)
+
+REQUIRED_SUBMISSION_KEYS = ("input_file", "input_type", "param_file")
+
+DATASETS_BASE_URL = "https://proteobench.cubimed.rub.de/datasets/"
+
+
+def download_file(url: str, local_path: str, chunk_size: int = 8192) -> str:
+    """
+    Download a file from URL to local path.
+
+    Parameters
+    ----------
+    url : str
+        URL to download from
+    local_path : str
+        Local path to save file
+    chunk_size : int
+        Size of chunks for streaming download (default: 8192)
+
+    Returns
+    -------
+    str
+        Path to downloaded file
+    """
+    os.makedirs(os.path.dirname(local_path), exist_ok=True)
+
+    print(f"Downloading file from {url}...")
+    response = requests.get(url, stream=True)
+    response.raise_for_status()
+
+    with open(local_path, "wb") as f:
+        for chunk in response.iter_content(chunk_size=chunk_size):
+            if chunk:
+                f.write(chunk)
+
+    print(f"File downloaded to {local_path}")
+    return local_path
+
+
+def dataset_folder_exists(intermediate_hash: str, base_url: str = DATASETS_BASE_URL) -> bool:
+    """
+    Check if a dataset folder already exists on the public server for a given intermediate hash.
+    First tries a direct HEAD to the folder URL, then falls back to parsing the index page.
+
+    Args:
+        intermediate_hash: The hash to check for
+        base_url: Base URL of the datasets server
+
+    Returns:
+        True if the dataset folder exists, False otherwise
+    """
+    if not intermediate_hash:
+        return False
+
+    folder_url = f"{base_url.rstrip('/')}/{intermediate_hash.strip('/')}/"
+    try:
+        resp = requests.head(folder_url, allow_redirects=True, timeout=5)
+        if resp.status_code == 200:
+            return True
+        # Some servers may redirect. If it ends in the folder, treat as exists.
+        if resp.status_code in (301, 302, 303, 307, 308) and resp.headers.get("Location", "").rstrip("/").endswith(
+            f"/{intermediate_hash.strip('/')}"
+        ):
+            return True
+    except Exception:
+        pass
+
+    # Fallback: parse directory listing
+    try:
+        resp = requests.get(base_url, timeout=10)
+        resp.raise_for_status()
+        soup = BeautifulSoup(resp.text, "html.parser")
+        folder_links = {
+            a.get("href", "").strip("/").split("/")[0] for a in soup.find_all("a") if a.get("href", "").endswith("/")
+        }
+        return intermediate_hash.strip("/") in folder_links
+    except Exception:
+        return False
 
 
 def get_merged_json(
@@ -49,10 +149,10 @@ def get_merged_json(
 
     # Extract ZIP contents to a local folder
     with zipfile.ZipFile(zip_bytes) as zip_ref:
-        zip_ref.extractall("Results_quant_ion_DDA")
+        zip_ref.extractall(repo_url.split("/")[-5])
 
     # Prepare base directory
-    base_path = "Results_quant_ion_DDA/Results_quant_ion_DDA-main"
+    base_path = f"{repo_url.split('/')[-5]}/{repo_url.split('/')[-5]}-main"
 
     # Initialize combined JSON container
     combined_json = []
@@ -98,6 +198,12 @@ def get_raw_data(df, base_url="https://proteobench.cubimed.rub.de/datasets/", ou
 
     # Download and extract zip files from matching folders
     for folder in matching_folders:
+        extract_dir = f"{output_directory}/{folder}"
+        if os.path.exists(extract_dir) and os.listdir(extract_dir):
+            print(f"Folder already exists and is not empty, skipping download: {extract_dir}")
+            hash_vis_dir[folder] = extract_dir
+            continue
+
         folder_url = f"{base_url}{folder}/"
         print(f"Processing folder: {folder_url}")
 
@@ -122,23 +228,11 @@ def get_raw_data(df, base_url="https://proteobench.cubimed.rub.de/datasets/", ou
             block_size = 1024  # 1 KB
 
             # Save the zip file
-            with (
-                open(zip_filename, "wb") as f,
-                tqdm(
-                    desc=f"Downloading {zip_filename}",
-                    total=total_size,
-                    unit="B",
-                    unit_scale=True,
-                    unit_divisor=1024,
-                ) as progress,
-            ):
+            with open(zip_filename, "wb") as f:
                 for data in zip_response.iter_content(block_size):
                     f.write(data)
-                    progress.update(len(data))
 
             # Extract the zip file
-            extract_dir = f"{output_directory}/{folder}"
-
             os.makedirs(extract_dir, exist_ok=True)
             with zipfile.ZipFile(zip_filename, "r") as zip_ref:
                 zip_ref.extractall(extract_dir)
@@ -152,45 +246,124 @@ def get_raw_data(df, base_url="https://proteobench.cubimed.rub.de/datasets/", ou
     return hash_vis_dir
 
 
-def make_submission(submission_files=[], token="", module_name=""):
-    for submission_settings in submission_files:
-        # TODO change to the correct module
-        # Dictionary mapping module name strings to their classes
-        if module_name not in MODULE_CLASSES:
-            raise ValueError(f"Module {module_name} not recognized. Available modules: {list(MODULE_CLASSES.keys())}")
+def _is_missing(value) -> bool:
+    """
+    Whether a parsed parameter value carries no information.
 
-        module_class = MODULE_CLASSES[module_name]
-        module_obj = module_class(token="")
-        results_df = module_obj.obtain_all_data_points(all_datapoints=None)
+    `ProteoBenchParameters` coerces the string "None" to `np.nan`, so an absent parameter can
+    arrive as either `None` or NaN. List-valued parameters (`isotope_error_range`) make
+    `pd.isna` return an array rather than a bool, hence the guard.
 
-        param_file = submission_settings["param_file"]
+    Parameters
+    ----------
+    value : Any
+        The parsed parameter value.
+
+    Returns
+    -------
+    bool
+        True when the value is None or NaN.
+    """
+    if value is None:
+        return True
+    try:
+        return bool(pd.isna(value))
+    except (TypeError, ValueError):
+        return False
+
+
+def make_submission(
+    submission_files=None,
+    token: str = "",
+    module_name: str = "",
+    submission_source: str = "resubmission-script",
+) -> list:
+    """
+    Run the full submission pipeline programmatically for one or more result files.
+
+    Parameters
+    ----------
+    submission_files : list of dict, optional
+        One dict per submission. Each must carry `input_file`, `input_type` and `param_file`.
+        `user_comments` is optional. Any of `default_cutoff_min_feature`, `evaluation_type`,
+        `max_nr_observed` or `input_file_secondary` is forwarded to `benchmarking()` only if
+        the target module accepts it (see `OPTIONAL_BENCHMARKING_KEYS`).
+    token : str
+        GitHub token, used both to read the results repo and to push the pull request branch.
+    module_name : str
+        Key into `MODULE_CLASSES`.
+    submission_source : str, optional
+        Origin recorded on the pull request, which decides its labels. Defaults to
+        "resubmission-script" (label `batch-resubmission`); "local" additionally applies
+        `do-not-merge`.
+
+    Returns
+    -------
+    list of str
+        The URL of every pull request created, in submission order.
+
+    Raises
+    ------
+    ValueError
+        If `module_name` is not a known module.
+    KeyError
+        If a submission dict is missing a required key.
+    """
+    if module_name not in MODULE_CLASSES:
+        raise ValueError(f"Module {module_name} not recognized. Available modules: {list(MODULE_CLASSES.keys())}")
+    module_class = MODULE_CLASSES[module_name]
+
+    pull_request_urls = []
+    for submission_settings in submission_files or []:
+        missing = [key for key in REQUIRED_SUBMISSION_KEYS if key not in submission_settings]
+        if missing:
+            raise KeyError(f"Submission is missing {missing}; got keys {sorted(submission_settings)}.")
+
         input_file = submission_settings["input_file"]
         input_type = submission_settings["input_type"]
-        default_cutoff_min_prec = submission_settings["default_cutoff_min_prec"]
-        user_comments = submission_settings["user_comments"]
+        user_comments = submission_settings.get("user_comments", "no comments")
 
-        user_config = defaultdict(lambda: "")
+        module_obj = module_class(token=token)
 
-        results_intermediates, results_df_new, parsed_input = module_obj.benchmarking(
+        # Parse the metadata file first and seed the user input from it. Doing this before
+        # benchmarking rather than after means the datapoint is built with its real software
+        # version, checkpoint and decoding strategy instead of empty strings. Those values go
+        # into the datapoint id and from there into the pull request branch name, so a
+        # submission made without them is hard to tell apart from any other run of the same
+        # tool -- which is exactly the case when submitting several decoding variants.
+        # Neither datapoint's `intermediate_hash` depends on this input, so seeding it does
+        # not change deduplication.
+        param_obj = module_obj.load_params_file([submission_settings["param_file"]], input_type)
+        user_input = defaultdict(
+            lambda: "",
+            {key: value for key, value in vars(param_obj).items() if not _is_missing(value)},
+        )
+        user_input["comments_for_plotting"] = user_comments
+
+        accepted = inspect.signature(module_obj.benchmarking).parameters
+        benchmarking_kwargs = {
+            key: submission_settings[key]
+            for key in OPTIONAL_BENCHMARKING_KEYS
+            if key in submission_settings and key in accepted
+        }
+
+        all_datapoints = module_obj.obtain_all_data_points(all_datapoints=None)
+        _, all_datapoints, _ = module_obj.benchmarking(
             input_file,
             input_type,
-            user_config,
-            results_df,
-            default_cutoff_min_prec=default_cutoff_min_prec,
+            user_input,
+            all_datapoints,
+            **benchmarking_kwargs,
         )
 
-        results_df_new.tail(5)
-
-        try:
-            param_obj = module_obj.load_params_file([param_file], input_type)
-        except:
-            continue
-
-        pr_url = module_obj.clone_pr(
-            results_df_new,
-            param_obj,
-            remote_git="",
-            submission_comments=user_comments,
+        pull_request_urls.append(
+            module_obj.clone_pr(
+                all_datapoints,
+                param_obj,
+                remote_git="",
+                submission_comments=user_comments,
+                submission_source=submission_source,
+            )
         )
 
-        return pr_url
+    return pull_request_urls

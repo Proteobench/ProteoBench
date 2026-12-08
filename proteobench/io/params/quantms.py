@@ -206,12 +206,13 @@ def extract_params(
     params.allowed_miscleavages = pipeline_params["allowed_missed_cleavages"]
     params.quantification_method = pipeline_params["quantification_method"]
     params.protein_inference = pipeline_params["protein_inference_method"]
+    # if off-targets are allowed, not identified peaks can be used for quantification
+    params.enable_match_between_runs = not pipeline_params["targeted_only"]
     params.abundance_normalization_ions = bool(pipeline_params["normalize"])
 
     # maybe (also) in sdrf infos?
     # params.quantification_method =
     # params.protein_inference =
-    # params.abundance_normalization_ions =
 
     params.fill_none()
     return params

@@ -50,6 +50,8 @@ from proteobench.github.gh import GithubProteobotRepo
 from proteobench.io.parsing.utils import add_maxquant_fixed_modifications
 from proteobench.modules.denovo.denovo_base import DeNovoModule
 from proteobench.modules.denovo.denovo_DDA_HCD import DDAHCDDeNovoModule
+from proteobench.modules.entrapment.entrapment_base_module import EntrapmentModule
+from proteobench.modules.entrapment.entrapment_ion_DIA_Astral import DIAEntrapmentIonModuleAstral
 from proteobench.modules.quant.quant_base_module import QuantModule
 from proteobench.modules.quant.quant_lfq_ion_DDA_Astral import DDAQuantIonAstralModule
 from proteobench.modules.quant.quant_lfq_ion_DDA_QExactive import (
@@ -99,6 +101,8 @@ REPO_MODULE_REGISTRY: dict[str, tuple[str, type, Path]] = {
     "Results_quant_peptidoform_DIA":      ("quant_lfq_DIA_peptidoform",     DIAQuantPeptidoformModule,   _PARAMS_JSON_DIR / "Quant" / "quant_lfq_DIA_peptidoform.json"),
     # De novo
     "Results_denovo_lfq_DDA_HCD":        ("denovo_DDA_HCD",                DDAHCDDeNovoModule,          _PARAMS_JSON_DIR / "denovo" / "denovo_DDA_HCD.json"),
+    # Entrapment
+    "Results_entrapment_ion_DIA_Astral":  ("entrapment_DIA_ion_Astral",     DIAEntrapmentIonModuleAstral, _PARAMS_JSON_DIR / "Entrapment" / "entrapment_DIA_ion.json"),
     # fmt: on
 }
 
@@ -1269,7 +1273,7 @@ def reprocess_datapoint(
                     param_file_objects.append(io.BytesIO(fh.read()))
 
             try:
-                if isinstance(module_instance, QuantModule):
+                if isinstance(module_instance, (QuantModule, EntrapmentModule)):
                     parsed_params = module_instance.load_params_file(
                         param_file_objects,
                         input_format,
@@ -1352,6 +1356,11 @@ def reprocess_datapoint(
                 # evaluation_type
                 eval_type = dp_json.get("evaluation_type", "mass")
                 kwargs["evaluation_type"] = eval_type
+            elif isinstance(module_instance, EntrapmentModule):
+                # Entrapment results are not keyed by nr_observed cutoffs; only the
+                # AlphaDIA secondary file applies.
+                if extracted["input_file_secondary"]:
+                    kwargs["input_file_secondary"] = extracted["input_file_secondary"]
             else:
                 # Quant modules
                 default_cutoff = 3  # default

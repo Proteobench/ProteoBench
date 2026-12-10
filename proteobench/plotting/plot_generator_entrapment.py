@@ -776,7 +776,7 @@ class EntrapmentPlotGenerator(PlotGeneratorBase):
             "Sage": "triangle-down",
             "WOMBAT": "pentagon",
             "DIA-NN": "star",
-            "AlphaDIA": "star-triangle-up",
+            "AlphaDIA": "hexagon2",
             "Custom": "star-square",
             "Spectronaut": "diamond-tall",
             "FragPipe (DIA-NN quant)": "circle-x",

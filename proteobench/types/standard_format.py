@@ -99,9 +99,7 @@ def standard_format_schema(
         If ``analysis_level`` is not supported.
     """
     if analysis_level not in ANALYSIS_LEVELS:
-        raise ValueError(
-            f"Analysis level '{analysis_level}' not supported, expected one of {ANALYSIS_LEVELS}."
-        )
+        raise ValueError(f"Analysis level '{analysis_level}' not supported, expected one of {ANALYSIS_LEVELS}.")
 
     species = list(species)
     run_names = list(condition_mapper)
@@ -169,9 +167,7 @@ def standard_format_schema(
     )
 
 
-def standard_format_schema_from_parser(
-    parser, coerce: bool = False
-) -> pa.DataFrameSchema:
+def standard_format_schema_from_parser(parser, coerce: bool = False) -> pa.DataFrameSchema:
     """
     Build the standard-format schema from a configured parser.
 

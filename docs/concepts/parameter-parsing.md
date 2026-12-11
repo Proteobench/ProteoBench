@@ -713,7 +713,7 @@ all absent is left empty.
 |--------------------------|-------------|
 | software_name            | InstaNovo (fixed) |
 | software_version         | Parsed from **software_version** or **instanovo_version**; falls back to `1.2.2` when neither is present |
-| checkpoint               | Parsed from **instanovo_model** (or **model_path**, **model**). With InstaNovo+ refinement (**refine** set and an **instanovo_plus_model** named) both checkpoints are reported, e.g. `instanovo-v1.2.0; instanovoplus-v1.1.0`. InstaNovo+ run on its own reports **instanovo_plus_model** |
+| checkpoint               | Parsed from **instanovo_model** (or **model_path**, **model**). With InstaNovo+ refinement (**refine** set and an **instanovo_plus_model** named) both checkpoints are reported, e.g. `instanovo-v1.2.0; instanovoplus-v1.1.0`. With an ensemble (**ensemble_models** listing further checkpoints) every checkpoint is reported in the base model's place, joined by a plus sign with a space on each side, e.g. `instanovo-v1.3.0 + instanovo-v1.3.0-seed101 + instanovo-v1.3.0-seed103; instanovoplus-v1.3.0-alpha`. InstaNovo+ run on its own reports **instanovo_plus_model** |
 | n_beams                  | Parsed from **num_beams** or **n_beams** |
 | n_peaks                  | Parsed from **n_peaks** |
 | precursor_mass_tolerance | Parsed from **precursor_mass_tol** or **precursor_mass_tolerance** (as written, without a unit); otherwise from **filter_precursor_ppm**, with the unit added (e.g. `20 ppm`) |

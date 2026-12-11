@@ -23,6 +23,10 @@ WORKFLOW_LABEL_FIELDS = ("decoding_strategy", "n_beams", "checkpoint", "software
 # A run refined by a second model records both checkpoints in one field, base model first.
 CHECKPOINT_SEPARATOR = ";"
 
+# A base model that is an ensemble lists its checkpoints joined by " + ", the first model first.
+# Matched with whitespace on both sides so a "+" inside a checkpoint name is not split.
+ENSEMBLE_SEPARATOR_PATTERN = re.compile(r"\s+\+\s+")
+
 # Product names for refinement models, keyed by the leading token of their checkpoint name.
 # A refinement checkpoint that is not listed still gets its own clause, just unnamed.
 REFINEMENT_MODEL_NAMES = {"instanovoplus": "InstaNovo+"}
@@ -78,6 +82,29 @@ def _split_checkpoint(value: object) -> tuple:
     """
     stages = [stage.strip() for stage in str(value).split(CHECKPOINT_SEPARATOR) if stage.strip()]
     return (stages[0] if stages else ""), stages[1:]
+
+
+def _render_base_model(base: str) -> str:
+    """
+    Render the base model of a checkpoint field, naming an ensemble as one.
+
+    An ensemble records its checkpoints joined by `` + ``. It reads as "ensemble of 3 (a, b, c)"
+    rather than as one long checkpoint name, so it is not mistaken for a single model.
+
+    Parameters
+    ----------
+    base : str
+        The base model part of a checkpoint field, before any refinement stage.
+
+    Returns
+    -------
+    str
+        The base model as given, or the ensemble with its size and checkpoints.
+    """
+    members = [member.strip() for member in ENSEMBLE_SEPARATOR_PATTERN.split(base) if member.strip()]
+    if len(members) < 2:
+        return base
+    return f"ensemble of {len(members)} ({', '.join(members)})"
 
 
 def _refinement_model_name(checkpoint: str) -> Optional[str]:
@@ -199,7 +226,7 @@ def _variant_fields(
                     # as a clause after them, so a refined run names what refined it.
                     base, refinements = _split_checkpoint(value)
                     if base:
-                        parts[idx].append(base)
+                        parts[idx].append(_render_base_model(base))
                     suffixes[idx] = _refinement_clause(refinements)
                 else:
                     parts[idx].append(_format_label_field(field, value))

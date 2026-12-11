@@ -376,6 +376,43 @@ class TestBuildVariantDescriptions:
         descriptions = list(build_variant_descriptions(INSTANOVO_MODES))
         assert len(set(descriptions)) == len(descriptions) == len(INSTANOVO_MODES)
 
+    def test_an_ensemble_reads_apart_from_its_first_model(self):
+        # Same decoding, beams and version: only the checkpoint field tells the two runs apart.
+        ensemble = "instanovo-v1.3.0 + instanovo-v1.3.0-seed101 + instanovo-v1.3.0-seed103"
+        df = pd.DataFrame(
+            [
+                _datapoint("single", "InstaNovo", "beam search", 10, "instanovo-v1.3.0", "1.3.0"),
+                _datapoint("ensemble", "InstaNovo", "beam search", 10, ensemble, "1.3.0"),
+            ]
+        )
+        assert list(build_variant_descriptions(df)) == [
+            "instanovo-v1.3.0",
+            "ensemble of 3 (instanovo-v1.3.0, instanovo-v1.3.0-seed101, instanovo-v1.3.0-seed103)",
+        ]
+
+    def test_a_refined_ensemble_is_one_base_model_with_one_refinement(self):
+        refined = "instanovo-v1.3.0 + instanovo-v1.3.0-seed101 + instanovo-v1.3.0-seed103; instanovoplus-v1.3.0-alpha"
+        df = pd.DataFrame(
+            [
+                _datapoint("single", "InstaNovo", "beam search", 10, "instanovo-v1.3.0; instanovoplus-v1.3.0-alpha"),
+                _datapoint("ensemble", "InstaNovo", "beam search", 10, refined),
+            ]
+        )
+        assert list(build_variant_descriptions(df)) == [
+            "instanovo-v1.3.0 with InstaNovo+ refinement (instanovoplus-v1.3.0-alpha)",
+            "ensemble of 3 (instanovo-v1.3.0, instanovo-v1.3.0-seed101, instanovo-v1.3.0-seed103)"
+            " with InstaNovo+ refinement (instanovoplus-v1.3.0-alpha)",
+        ]
+
+    def test_a_plus_inside_a_checkpoint_name_is_not_an_ensemble(self):
+        df = pd.DataFrame(
+            [
+                _datapoint("a", "InstaNovo", "beam search", 10, "model+extra.ckpt"),
+                _datapoint("b", "InstaNovo", "beam search", 10, "instanovo-v1.3.0"),
+            ]
+        )
+        assert list(build_variant_descriptions(df)) == ["model+extra.ckpt", "instanovo-v1.3.0"]
+
     def test_an_empty_frame_gives_an_empty_series(self):
         assert len(build_variant_descriptions(pd.DataFrame())) == 0
 

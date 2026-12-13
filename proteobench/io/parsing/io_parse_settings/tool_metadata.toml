@@ -15,6 +15,7 @@ tools = [
     "i2MassChroQ",
     "InstaNovo",
     "MetaMorpheus",
+    "MuMDIA",
     "Pi-HelixNovo",
     "Pi-PrimeNovo",
     "PointNovo",

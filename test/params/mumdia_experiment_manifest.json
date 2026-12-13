@@ -1,0 +1,646 @@
+{
+  "artifacts": {
+    "empirical_library_fragments": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "8717f0fb2e1279f289d30d747366e345a3ba41e8f667119659e68c97fcc23137",
+      "format": "parquet",
+      "logical_name": "empirical_library_fragments",
+      "path": "/data/search/out/run/second_pass/library/lib_fragments.parquet",
+      "producing_stage": "second-pass",
+      "rows": 2634530,
+      "schema_name": "fragment_library_fragments",
+      "schema_version": 1
+    },
+    "empirical_library_precursors": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "65757060cd021d6524b55c01a8961ec61580afb2363d2f91e9bad21f8103ae7a",
+      "format": "parquet",
+      "logical_name": "empirical_library_precursors",
+      "path": "/data/search/out/run/second_pass/library/lib_precursors.parquet",
+      "producing_stage": "second-pass",
+      "rows": 221424,
+      "schema_name": "fragment_library_precursors",
+      "schema_version": 2
+    },
+    "fragment_quant[LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_01]": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "414f1562c0404e6385be468e83322a496948d4653dd639857b7ac69b4bb74df3",
+      "format": "parquet",
+      "logical_name": "fragment_quant[LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_01]",
+      "path": "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_01/fragment_quant.parquet",
+      "producing_stage": "quant",
+      "rows": 1135505,
+      "schema_name": "fragment_quant",
+      "schema_version": 6
+    },
+    "fragment_quant[LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_02]": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "271842947cc89ea801a5e89a401ce8a5d7c6b5a6ed765d4073d146d1e691f5a4",
+      "format": "parquet",
+      "logical_name": "fragment_quant[LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_02]",
+      "path": "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_02/fragment_quant.parquet",
+      "producing_stage": "quant",
+      "rows": 1169086,
+      "schema_name": "fragment_quant",
+      "schema_version": 6
+    },
+    "fragment_quant[LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_03]": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "0fe4656831556eafd87fdf59b1e4bb3cb21f607e910560aeaf3e53d655523bf8",
+      "format": "parquet",
+      "logical_name": "fragment_quant[LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_03]",
+      "path": "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_03/fragment_quant.parquet",
+      "producing_stage": "quant",
+      "rows": 1084308,
+      "schema_name": "fragment_quant",
+      "schema_version": 6
+    },
+    "fragment_quant[LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_01]": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "000a42717a926c98970975b3eb663362ac837ebd4458d3d7a31586ef2e3e6cf8",
+      "format": "parquet",
+      "logical_name": "fragment_quant[LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_01]",
+      "path": "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_01/fragment_quant.parquet",
+      "producing_stage": "quant",
+      "rows": 977118,
+      "schema_name": "fragment_quant",
+      "schema_version": 6
+    },
+    "fragment_quant[LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_02]": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "1c882bd812aa59d85d6cbc86248f12aff59f2bb813c658b40f023ebc4ca61497",
+      "format": "parquet",
+      "logical_name": "fragment_quant[LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_02]",
+      "path": "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_02/fragment_quant.parquet",
+      "producing_stage": "quant",
+      "rows": 1029196,
+      "schema_name": "fragment_quant",
+      "schema_version": 6
+    },
+    "fragment_quant[LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_03]": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "3d24b554aec7574c5a64d56afcbcf8145d31e13d4f70a234c82e035c67e2d8b4",
+      "format": "parquet",
+      "logical_name": "fragment_quant[LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_03]",
+      "path": "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_03/fragment_quant.parquet",
+      "producing_stage": "quant",
+      "rows": 938359,
+      "schema_name": "fragment_quant",
+      "schema_version": 6
+    },
+    "lfq_maxlfq": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "a29b94ff1fd0490a702be4cf635971a098ba14c38a7d0eaeb36afece4955fafb",
+      "format": "parquet",
+      "logical_name": "lfq_maxlfq",
+      "path": "/data/search/out/run/lfq_maxlfq.parquet",
+      "producing_stage": "quant-lfq",
+      "rows": 75072,
+      "schema_name": "lfq_maxlfq",
+      "schema_version": 1
+    },
+    "peptide_quant[LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_01]": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "2fb993c4ffac63eb87abf008a4a0d3e4fa0423d582f77f4760f1bc332f2fc2da",
+      "format": "parquet",
+      "logical_name": "peptide_quant[LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_01]",
+      "path": "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_01/peptide_quant.parquet",
+      "producing_stage": "quant",
+      "rows": 95489,
+      "schema_name": "peptide_quant",
+      "schema_version": 2
+    },
+    "peptide_quant[LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_02]": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "cbfddec152a5128eeff33d86f125ffa5a388471d6238443e1cf4046863d2f87c",
+      "format": "parquet",
+      "logical_name": "peptide_quant[LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_02]",
+      "path": "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_02/peptide_quant.parquet",
+      "producing_stage": "quant",
+      "rows": 98294,
+      "schema_name": "peptide_quant",
+      "schema_version": 2
+    },
+    "peptide_quant[LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_03]": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "bc1a92b60deb7fc8f909d855a95427595a9ba73d3f0f5b66b42c146e339060cb",
+      "format": "parquet",
+      "logical_name": "peptide_quant[LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_03]",
+      "path": "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_03/peptide_quant.parquet",
+      "producing_stage": "quant",
+      "rows": 91192,
+      "schema_name": "peptide_quant",
+      "schema_version": 2
+    },
+    "peptide_quant[LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_01]": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "e738f0fb849f7d24eebf7be65eb87c198d1c3841e9fbcd27e93092202881b0c0",
+      "format": "parquet",
+      "logical_name": "peptide_quant[LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_01]",
+      "path": "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_01/peptide_quant.parquet",
+      "producing_stage": "quant",
+      "rows": 82174,
+      "schema_name": "peptide_quant",
+      "schema_version": 2
+    },
+    "peptide_quant[LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_02]": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "a9b91c698d1cd5259038afdc66af157c0a6ccc95d91aa70e4fa3f0ca6b280951",
+      "format": "parquet",
+      "logical_name": "peptide_quant[LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_02]",
+      "path": "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_02/peptide_quant.parquet",
+      "producing_stage": "quant",
+      "rows": 86521,
+      "schema_name": "peptide_quant",
+      "schema_version": 2
+    },
+    "peptide_quant[LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_03]": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "e90aa17be61e54b5fbf5a91b06977188865c8a01e87e83ea80594f033d88f6f5",
+      "format": "parquet",
+      "logical_name": "peptide_quant[LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_03]",
+      "path": "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_03/peptide_quant.parquet",
+      "producing_stage": "quant",
+      "rows": 78923,
+      "schema_name": "peptide_quant",
+      "schema_version": 2
+    },
+    "peptide_quant_normalised[LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_01]": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "a6cc60a676fcab63b51bfe1809e4dd7aef42eaa3d9620093c4e5f77fe9c2fa63",
+      "format": "parquet",
+      "logical_name": "peptide_quant_normalised[LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_01]",
+      "path": "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_01/peptide_quant_normalised.parquet",
+      "producing_stage": "quant-normalise",
+      "rows": 95489,
+      "schema_name": "peptide_quant_normalised",
+      "schema_version": 2
+    },
+    "peptide_quant_normalised[LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_02]": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "6d39fee321bdca6bc0030e760905eed47b310d0bebe9a04d06c3f4833d8f2663",
+      "format": "parquet",
+      "logical_name": "peptide_quant_normalised[LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_02]",
+      "path": "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_02/peptide_quant_normalised.parquet",
+      "producing_stage": "quant-normalise",
+      "rows": 98294,
+      "schema_name": "peptide_quant_normalised",
+      "schema_version": 2
+    },
+    "peptide_quant_normalised[LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_03]": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "9c04e4aee310efc53fb1a2f6a0edef132ae3c65dd0efa548f92072bd656ef288",
+      "format": "parquet",
+      "logical_name": "peptide_quant_normalised[LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_03]",
+      "path": "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_03/peptide_quant_normalised.parquet",
+      "producing_stage": "quant-normalise",
+      "rows": 91192,
+      "schema_name": "peptide_quant_normalised",
+      "schema_version": 2
+    },
+    "peptide_quant_normalised[LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_01]": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "3946333bf2a0cc252866db7af709dbdc297f515c793b03d3b783f9c366c8b99e",
+      "format": "parquet",
+      "logical_name": "peptide_quant_normalised[LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_01]",
+      "path": "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_01/peptide_quant_normalised.parquet",
+      "producing_stage": "quant-normalise",
+      "rows": 82174,
+      "schema_name": "peptide_quant_normalised",
+      "schema_version": 2
+    },
+    "peptide_quant_normalised[LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_02]": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "214763bc757985ba4b57c315b4a0fff3a940fb7a5869ce52b3e74916ff659bcf",
+      "format": "parquet",
+      "logical_name": "peptide_quant_normalised[LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_02]",
+      "path": "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_02/peptide_quant_normalised.parquet",
+      "producing_stage": "quant-normalise",
+      "rows": 86521,
+      "schema_name": "peptide_quant_normalised",
+      "schema_version": 2
+    },
+    "peptide_quant_normalised[LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_03]": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "d336cb4a002d41253d14dcaa1e5997c743682e5e111d59d1a991c1004efae0fc",
+      "format": "parquet",
+      "logical_name": "peptide_quant_normalised[LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_03]",
+      "path": "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_03/peptide_quant_normalised.parquet",
+      "producing_stage": "quant-normalise",
+      "rows": 78923,
+      "schema_name": "peptide_quant_normalised",
+      "schema_version": 2
+    },
+    "protein_annotations": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "402932a9936caf99a0590e2fc098ebdc0ac77e809aa9db9deb0e2a1571e65d72",
+      "format": "parquet",
+      "logical_name": "protein_annotations",
+      "path": "/data/search/out/run/protein_annotations.parquet",
+      "producing_stage": "library-columns",
+      "rows": 41881,
+      "schema_name": "protein_annotations",
+      "schema_version": 1
+    },
+    "protein_group_quant[LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_01]": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "e71f7994f180355601a23e57afe831cec46cdb61519a6e61686d62e01856f071",
+      "format": "parquet",
+      "logical_name": "protein_group_quant[LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_01]",
+      "path": "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_01/protein_group_quant.parquet",
+      "producing_stage": "quant",
+      "rows": 11551,
+      "schema_name": "protein_group_quant",
+      "schema_version": 2
+    },
+    "protein_group_quant[LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_02]": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "8bb1299afdecca5f7113a40f4d4a63a6f26e87c8ea509deb8a77c28efc0d7d67",
+      "format": "parquet",
+      "logical_name": "protein_group_quant[LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_02]",
+      "path": "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_02/protein_group_quant.parquet",
+      "producing_stage": "quant",
+      "rows": 11663,
+      "schema_name": "protein_group_quant",
+      "schema_version": 2
+    },
+    "protein_group_quant[LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_03]": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "76596a1095c040e35ef4c266d91a72bc65fdde4cbfd9cbb45819b7e2f05caa25",
+      "format": "parquet",
+      "logical_name": "protein_group_quant[LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_03]",
+      "path": "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_03/protein_group_quant.parquet",
+      "producing_stage": "quant",
+      "rows": 11319,
+      "schema_name": "protein_group_quant",
+      "schema_version": 2
+    },
+    "protein_group_quant[LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_01]": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "ca8441f67810b895c5cf3b1e829dd17bfe80a72e3f73de768a0cc2eb042e741d",
+      "format": "parquet",
+      "logical_name": "protein_group_quant[LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_01]",
+      "path": "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_01/protein_group_quant.parquet",
+      "producing_stage": "quant",
+      "rows": 11224,
+      "schema_name": "protein_group_quant",
+      "schema_version": 2
+    },
+    "protein_group_quant[LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_02]": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "68428371be084ecfdf7a0d0ab720487faa4c9587c9e738e6b692ba45180608e4",
+      "format": "parquet",
+      "logical_name": "protein_group_quant[LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_02]",
+      "path": "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_02/protein_group_quant.parquet",
+      "producing_stage": "quant",
+      "rows": 11463,
+      "schema_name": "protein_group_quant",
+      "schema_version": 2
+    },
+    "protein_group_quant[LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_03]": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "ccd2bebc447052dd765c146130a0d0905a12d824430282858e7a790af9275fb9",
+      "format": "parquet",
+      "logical_name": "protein_group_quant[LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_03]",
+      "path": "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_03/protein_group_quant.parquet",
+      "producing_stage": "quant",
+      "rows": 11008,
+      "schema_name": "protein_group_quant",
+      "schema_version": 2
+    },
+    "quant_normalisation": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "84420989d1efd9049b0a7bbc3eee3a51b3de73f4df5eaf03179c1fb78ab4444f",
+      "format": "parquet",
+      "logical_name": "quant_normalisation",
+      "path": "/data/search/out/run/quant_normalisation.parquet",
+      "producing_stage": "quant-normalise",
+      "rows": 126,
+      "schema_name": "quant_normalisation",
+      "schema_version": 1
+    },
+    "scored[LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_01]": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "106a1c935b383a7769b3e5b10198f97ed236b116a8d34933e3e077b9043ae430",
+      "format": "parquet",
+      "logical_name": "scored[LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_01]",
+      "path": "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_01/scored.parquet",
+      "producing_stage": "split-by-source",
+      "rows": 110330,
+      "schema_name": "psms_scored",
+      "schema_version": 4
+    },
+    "scored[LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_02]": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "b53c6ff54555b362209cf41cbb6df436bf71e19af9b1a5056ea70ca30a3e0700",
+      "format": "parquet",
+      "logical_name": "scored[LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_02]",
+      "path": "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_02/scored.parquet",
+      "producing_stage": "split-by-source",
+      "rows": 116500,
+      "schema_name": "psms_scored",
+      "schema_version": 4
+    },
+    "scored[LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_03]": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "568639ea8008d134e94f071d96e9d44f3e31ac1418ded401284bc6ef850c84d4",
+      "format": "parquet",
+      "logical_name": "scored[LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_03]",
+      "path": "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_03/scored.parquet",
+      "producing_stage": "split-by-source",
+      "rows": 103783,
+      "schema_name": "psms_scored",
+      "schema_version": 4
+    },
+    "scored[LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_01]": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "5840f5756974f96192a52837065b7a9eb01212091e36336fa0bb51ef6eb61c1f",
+      "format": "parquet",
+      "logical_name": "scored[LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_01]",
+      "path": "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_01/scored.parquet",
+      "producing_stage": "split-by-source",
+      "rows": 97633,
+      "schema_name": "psms_scored",
+      "schema_version": 4
+    },
+    "scored[LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_02]": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "884cedf8dbd62d30eb0027c6540fccad87e1707ee7fcce4783064adc69301199",
+      "format": "parquet",
+      "logical_name": "scored[LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_02]",
+      "path": "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_02/scored.parquet",
+      "producing_stage": "split-by-source",
+      "rows": 108379,
+      "schema_name": "psms_scored",
+      "schema_version": 4
+    },
+    "scored[LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_03]": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "22d5ed78e960f80f44e1c26fc69c5a7524c59742de5fc90497de0d93a84f282d",
+      "format": "parquet",
+      "logical_name": "scored[LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_03]",
+      "path": "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_03/scored.parquet",
+      "producing_stage": "split-by-source",
+      "rows": 92378,
+      "schema_name": "psms_scored",
+      "schema_version": 4
+    },
+    "scored_combined": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "88b7149dcb176dfa6b0a0ffbd37e7e87ee9bbaa26163ff7a37fc42150f5c5de9",
+      "format": "parquet",
+      "logical_name": "scored_combined",
+      "path": "/data/search/out/run/scored_combined.parquet",
+      "producing_stage": "rescore",
+      "rows": 629003,
+      "schema_name": "psms_scored",
+      "schema_version": 4
+    },
+    "scored_first_pass": {
+      "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+      "content_hash": "19ba0f9e0732cd046c27a291508727908572febf000812cd4958f40626d638cc",
+      "format": "parquet",
+      "logical_name": "scored_first_pass",
+      "path": "/data/search/out/run/first_pass/scored_combined.parquet",
+      "producing_stage": "rescore",
+      "rows": 1870698,
+      "schema_name": "psms_scored",
+      "schema_version": 4
+    }
+  },
+  "cli_args": [
+    "/data/rel0170/mumdia",
+    "--threads",
+    "48",
+    "run",
+    "--lib-precursors",
+    "/data/libraries_pb-hye_tryp_diann-2.7_revpred_mz390-1010/lib_precursors.parquet",
+    "--lib-fragments",
+    "/data/libraries_pb-hye_tryp_diann-2.7_revpred_mz390-1010/lib_fragments.parquet",
+    "--mzml",
+    "/data/search/in/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_01.mzML",
+    "--mzml",
+    "/data/search/in/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_02.mzML",
+    "--mzml",
+    "/data/search/in/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_03.mzML",
+    "--mzml",
+    "/data/search/in/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_01.mzML",
+    "--mzml",
+    "/data/search/in/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_02.mzML",
+    "--mzml",
+    "/data/search/in/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_03.mzML",
+    "--out-dir",
+    "/data/search/out/run",
+    "--config",
+    "/data/search/out/config.json"
+  ],
+  "commit_date": "unknown",
+  "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+  "config_json": "{\"convert\":{\"thermo_raw_parser\":\"auto\",\"msconvert\":\"auto\",\"msconvert_args\":[],\"reuse_converted\":true,\"parallel_conversions\":4},\"prescan\":{\"tol_da\":0.005,\"rt_slack_s\":150.0,\"rt_bin_s\":25.0,\"top_peaks\":150,\"mods\":[\"C:Carbamidomethyl\",\"M:Oxidation\"],\"anchor_mods\":[],\"anchor_all\":false},\"prescreen\":{\"enabled\":false,\"preset\":\"balanced\",\"target\":0.54,\"seed\":20261003,\"min_calibration\":100,\"scope\":\"all\",\"scope_mods\":[],\"scope_match\":\"any\",\"frag_tol_da\":0.005,\"max_frag_charge\":2,\"low_mz_threshold\":300.0,\"low_mz_weight\":0.5,\"both_orientations\":true,\"rt_slack_s\":0.0,\"crowding_exponent\":0.0,\"repeat_bonus\":0.0,\"write_scores\":false,\"tags\":{\"edge_tol_da\":0.005,\"max_charge\":2,\"extra_mods\":[]},\"tag_prefilter\":false,\"score_before_prediction\":false},\"rng_seed\":0,\"digest\":{\"enzyme\":\"trypsin_p\",\"missed_cleavages\":2,\"min_len\":5,\"max_len\":50,\"decoy\":{\"strategy\":\"reverse\"},\"n_term_met_excision\":true},\"peptidoforms\":{\"fixed_mods\":[{\"residue\":\"C\",\"name\":\"Carbamidomethyl\"}],\"variable_mods\":[{\"residue\":\"M\",\"name\":\"Oxidation\"}],\"max_variable_mods\":1,\"charge_min\":2,\"charge_max\":3,\"charge_by_basic_residues\":false,\"unknown_modification\":\"error\"},\"predict_frag\":{\"predictor\":\"native\",\"rt_predictor\":\"native\",\"charge2_from_precursor_charge\":2,\"charge_by_basic_residues\":false,\"top_n_fragments\":6,\"ms2pip_model\":\"HCDch2\",\"ms2pip_python\":null,\"peptdeep_model\":\"generic\",\"peptdeep_nce\":30.0,\"peptdeep_instrument\":\"Lumos\",\"peptdeep_python\":null,\"deeplc_python\":\"/data/venv_deeplc45/bin/python\",\"sidecar_script_dir\":\"/data/rel0170/scripts\",\"defer_deeplc_to_multihead\":true,\"library_cache\":\"auto\"},\"search_seed\":{\"fdr_seed\":0.01,\"fragment_tol_ppm\":20.0,\"report_psms\":5,\"min_matched_peaks\":4,\"top_n_peaks\":300,\"matcher\":\"fragindex\",\"two_pass_mass_cal\":true,\"mass_cal_loess\":false,\"frag_tol_floor_ppm\":5.0},\"rt_im_train\":{\"calibration_method\":\"loess\",\"q_train\":0.01,\"p_rt\":0.95,\"rt_window_multiplier\":1.5,\"min_seed_for_calibration\":50,\"anchor_q_ladder\":[0.02,0.05],\"loess_span\":0.3,\"loess_robust_iters\":0,\"composition_correction\":true,\"fallback_rt_window_s\":120.0,\"finetune_deeplc\":false,\"multihead_calibration\":null,\"finetune_epochs\":25,\"finetune_patience\":10,\"finetune_batch\":0,\"adaptive_rt_window\":false,\"adaptive_rt_bins\":12,\"local_window_anchors\":100,\"local_window_multiplier\":1.0,\"rt_window_min_s\":1.0,\"window_holdout_frac\":0.0,\"library_irt\":\"auto\",\"deeplc_predict_shards\":0,\"deeplc_projection_cache\":\"auto\"},\"extract\":{\"windows_in_flight\":null,\"fixed_scan_window\":2,\"frag_tol_ppm\":20.0,\"prec_tol_ppm\":3.0,\"presence_min_matched\":3,\"presence_min_fragments\":3,\"presence_min_coelution\":2,\"gate_min_score\":0.6,\"min_matched_fraction\":0.0,\"apex_top_fragments\":0,\"apex_rt_prior_s\":120.0,\"apex_count_tol\":1,\"apex_count_window\":0,\"apex_gaussian_sigma_scans\":0.0,\"emit_window_grid\":true,\"chromatogram_schema\":2,\"bucket_size\":8192,\"peak_claim\":\"none\",\"claim_cues\":{\"mz_close\":false,\"mz_close_sigma_ppm\":5.0,\"rt_prior\":false,\"rt_prior_tau_s\":30.0,\"ms1_support\":false,\"reassign\":false,\"apportion_em_iters\":0},\"emit_demix_features\":false,\"demix_lambda\":1.0,\"demix_max_candidates\":64,\"demix_scan_stride\":1,\"emit_contested_features\":false,\"peak_claim_margin\":2.0,\"matcher\":\"fragindex\",\"min_coelution_run\":0,\"ms1_rescue\":false,\"ms1_scan_halfwidth\":1,\"emit_rt_window\":true,\"ms1_calibrate\":true,\"ms1_ppm_offset\":0.0,\"retain_top_peaks\":1,\"promote_top_peaks\":1,\"alt_peak_min_area_frac\":0.1,\"alt_peak_min_separation_s\":5.0,\"emit_candidate_audit\":false,\"apex_evidence_rank\":true,\"apex_refine_intensity\":false,\"emit_gate_diagnostics\":false,\"gate_mode\":\"window_mean\",\"gate_coelution_min\":0.5,\"gate_rt_weight\":0.2},\"features\":{\"set\":\"extended\",\"emit_pin\":false,\"coelution_corr_threshold\":0.9,\"bound_features\":true,\"bound_peak_fraction\":0.3333333333333333,\"bound_peak_grace\":0,\"ms1_precursor_features\":false,\"chrom_loaders\":3},\"compete\":{\"group_by\":\"peptidoform_charge\",\"apex_rt_tolerance_s\":5.0,\"mode\":\"winner_take_all\",\"margin\":0.0,\"unique_evidence_min_fragments\":2,\"emit_competition_audit\":false},\"rescore\":{\"classifier\":\"nn_torch\",\"folds\":3,\"train_fdr\":0.01,\"num_iter\":10,\"max_feature_matrix_gib\":0.0,\"prefilter_keep_decoys\":0.35,\"prefilter_min_psms\":1000000,\"python\":\"/home/user/fs/venv/bin/python\",\"entrapment_marker\":null,\"entrapment_exclude\":null,\"entrapment_contaminant_markers\":[],\"entrapment_ratio\":1.0,\"strict\":true,\"handoff\":\"raw\",\"features\":null,\"features_file\":null,\"feature_preset\":\"all\",\"train_neg_ratio\":2.0,\"train_neg_select\":\"hybrid\",\"train_subsample\":0.0,\"train_warm_epochs\":5,\"train_margin_frac\":0.5,\"seeds\":1,\"shadow_min_shared\":3,\"shadow_ppm\":10.0,\"shadow_rt_s\":3.0,\"shadow_region\":8,\"min_train_decoys\":100},\"quant\":{\"q_threshold\":0.01,\"top_n_fragments\":3,\"top_n_peptides\":3,\"rollup\":\"top_n_sum\",\"bound_peak\":true,\"peak_fraction\":0.16666666666666666,\"peak_grace\":1,\"peak_window_mode\":\"per_candidate\",\"reliable_q\":0.001,\"q_filter\":\"run_psm_q\",\"interference_envelope\":false,\"fragment_selection\":\"pattern_fit\",\"fixed_scan_halfwidth\":3,\"baseline_subtract\":\"auto\",\"baseline_flank_scans\":12,\"baseline_quantile\":0.25,\"fixed_window_s\":0.0,\"normalisation\":\"stable_set\",\"window_centre\":\"profile\"},\"mbr\":{\"strategy\":\"second_pass\",\"q_anchor\":0.01,\"min_anchor_runs\":2,\"q_transfer\":0.01,\"consensus_corr_min\":0.0,\"python\":null},\"experiment\":{\"parallel_runs\":0,\"rt_library_scope\":\"first_run_only\",\"overlap_front_threads\":null},\"groups\":{\"window_groups\":1,\"calibration\":\"global\",\"parallel\":1,\"rt_adaptation\":\"once_per_run\",\"balance\":\"precursors\",\"delete_band_intermediates\":true,\"pool_competed\":false,\"pool_chromatograms\":false}}",
+  "experiment": {
+    "config_hash": "817c7707705c9d6df78c7fe3ef81b3123166f4b08709510f81bcc68381b88b8b",
+    "cross_run_normalisation": {
+      "lfq_input": "quantity",
+      "method": "StableSet",
+      "peptide_quants_normalised": [
+        "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_01/peptide_quant_normalised.parquet",
+        "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_02/peptide_quant_normalised.parquet",
+        "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_03/peptide_quant_normalised.parquet",
+        "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_01/peptide_quant_normalised.parquet",
+        "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_02/peptide_quant_normalised.parquet",
+        "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_03/peptide_quant_normalised.parquet"
+      ],
+      "shifts": "/data/search/out/run/quant_normalisation.parquet"
+    },
+    "cross_run_quant": {
+      "baseline_auto": {
+        "applied": false,
+        "experiment_flank_zero_share": 0.875,
+        "run_flank_zero_shares": [
+          0.875,
+          0.8333333333333334,
+          0.875,
+          0.875,
+          0.8333333333333334,
+          0.875
+        ],
+        "runs": [
+          "LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_01",
+          "LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_02",
+          "LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_03",
+          "LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_01",
+          "LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_02",
+          "LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_03"
+        ],
+        "threshold": 0.7
+      },
+      "fragment_quants": [
+        "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_01/fragment_quant.parquet",
+        "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_02/fragment_quant.parquet",
+        "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_03/fragment_quant.parquet",
+        "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_01/fragment_quant.parquet",
+        "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_02/fragment_quant.parquet",
+        "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_03/fragment_quant.parquet"
+      ]
+    },
+    "lfq": "/data/search/out/run/lfq_maxlfq.parquet",
+    "lfq_normalisation": {
+      "method": "median_ratio",
+      "scope": "all",
+      "size_factors": "/data/search/out/run/lfq_size_factors.tsv"
+    },
+    "mbr": "SecondPass",
+    "n_runs": 6,
+    "peptide_quants": [
+      "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_01/peptide_quant.parquet",
+      "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_02/peptide_quant.parquet",
+      "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_03/peptide_quant.parquet",
+      "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_01/peptide_quant.parquet",
+      "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_02/peptide_quant.parquet",
+      "/data/search/out/run/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_03/peptide_quant.parquet"
+    ],
+    "protein_annotations": "/data/search/out/run/protein_annotations.parquet",
+    "quant_q_filter": {
+      "configured": "RunPsmQ",
+      "effective": "PsmQ"
+    },
+    "report": {
+      "n_precursor_rows": 110050,
+      "n_precursors": 87671,
+      "n_protein_groups": 11868,
+      "peptides": "/data/search/out/run/peptides.tsv",
+      "precursor_unit": "experiment-wide precursor_q; n_runs on run_psm_q",
+      "precursors": "/data/search/out/run/precursors.tsv",
+      "proteins": "/data/search/out/run/proteins.tsv",
+      "q_threshold": 0.01,
+      "unit": "experiment-wide peptide_q_value / pg_q_value; n_runs on run_psm_q"
+    },
+    "rescorer": "nn_torch",
+    "run_inputs": [
+      {
+        "converted": null,
+        "input": "/data/search/in/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_01.mzML",
+        "name": "LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_01",
+        "source": 0
+      },
+      {
+        "converted": null,
+        "input": "/data/search/in/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_02.mzML",
+        "name": "LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_02",
+        "source": 1
+      },
+      {
+        "converted": null,
+        "input": "/data/search/in/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_03.mzML",
+        "name": "LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_03",
+        "source": 2
+      },
+      {
+        "converted": null,
+        "input": "/data/search/in/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_01.mzML",
+        "name": "LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_01",
+        "source": 3
+      },
+      {
+        "converted": null,
+        "input": "/data/search/in/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_02.mzML",
+        "name": "LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_02",
+        "source": 4
+      },
+      {
+        "converted": null,
+        "input": "/data/search/in/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_03.mzML",
+        "name": "LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_03",
+        "source": 5
+      }
+    ],
+    "runs": [
+      "LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_01",
+      "LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_02",
+      "LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_03",
+      "LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_01",
+      "LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_02",
+      "LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_03"
+    ],
+    "scored_combined": "/data/search/out/run/scored_combined.parquet",
+    "scored_for_quant": "/data/search/out/run/scored_combined.parquet",
+    "second_pass": {
+      "first_pass_scored": "/data/search/out/run/first_pass/scored_combined.parquet",
+      "library": {
+        "decoys": 110712,
+        "entries": 110712,
+        "entries_from_winner": 0,
+        "entries_without_decoy": 0,
+        "fragment_rows": 2634530,
+        "fragments": "/data/search/out/run/second_pass/library/lib_fragments.parquet",
+        "median_observations": 5.0,
+        "precursors": "/data/search/out/run/second_pass/library/lib_precursors.parquet",
+        "q": 0.01,
+        "reference_source": 1,
+        "runs_aligned": 6,
+        "runs_unaligned": 0,
+        "targets": 110712
+      },
+      "runs": [
+        "/data/search/out/run/second_pass/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_01",
+        "/data/search/out/run/second_pass/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_02",
+        "/data/search/out/run/second_pass/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_03",
+        "/data/search/out/run/second_pass/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_01",
+        "/data/search/out/run/second_pass/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_02",
+        "/data/search/out/run/second_pass/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_03"
+      ]
+    }
+  },
+  "git_sha": "unknown",
+  "inputs": {
+    "lib_fragments": {
+      "bytes": 1393886428,
+      "content_hash": "ccfb38acb0043e4c25d7bb7e506ce221eb490bc4f53c0f0001fb1365bbad5449",
+      "path": "/data/libraries_pb-hye_tryp_diann-2.7_revpred_mz390-1010/lib_fragments.parquet"
+    },
+    "lib_precursors": {
+      "bytes": 431873680,
+      "content_hash": "4d4d2bd30a36f59021836935fcf15cd42b31a6e3bee6c9de9f67dc866669471e",
+      "path": "/data/libraries_pb-hye_tryp_diann-2.7_revpred_mz390-1010/lib_precursors.parquet"
+    },
+    "mzml[0]": {
+      "bytes": 1941425061,
+      "content_hash": "4ebeb941ee4576a53c4e107f7882d2f11ed5f18faaf7bb8a9d7a7b526f252e89",
+      "path": "/data/search/in/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_01.mzML"
+    },
+    "mzml[1]": {
+      "bytes": 2036216969,
+      "content_hash": "e3819cde741dc12e4649e980635e786fc3997886ed30445abf40b8172a9d0404",
+      "path": "/data/search/in/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_02.mzML"
+    },
+    "mzml[2]": {
+      "bytes": 1889150697,
+      "content_hash": "bc8849c21c0b8e127bfb96007be9261b896b15cc9a201a401d4bff49e3d51abe",
+      "path": "/data/search/in/LFQ_Orbitrap_AIF_Condition_A_Sample_Alpha_03.mzML"
+    },
+    "mzml[3]": {
+      "bytes": 1901152978,
+      "content_hash": "a48727f0adc3b8e4b0c7a122fb60df50507385f1d52b851fffbe9bc4e3c54ded",
+      "path": "/data/search/in/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_01.mzML"
+    },
+    "mzml[4]": {
+      "bytes": 2018030037,
+      "content_hash": "fb1183e85214ea6b8a07a36be0eba7d19e9c743f55099578b5cb2ef826b654b1",
+      "path": "/data/search/in/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_02.mzML"
+    },
+    "mzml[5]": {
+      "bytes": 1859424100,
+      "content_hash": "dbac6681268e695ad0912d7ace980c1f2ca03943094ae077d7eff81a9694d147",
+      "path": "/data/search/in/LFQ_Orbitrap_AIF_Condition_B_Sample_Alpha_03.mzML"
+    }
+  },
+  "inputs_hashed_at": "start",
+  "model_identities": {
+    "feature_schema_id": "2d00ebb59c36fe9acb78f01d12aefac4433c99654c95a0c3ff4d37637a088c10",
+    "fragment_predictor": "imported-library",
+    "mbr": "SecondPass",
+    "rescorer": "nn-torch-semisup-sidecar-v1",
+    "rt_predictor": "deeplc-4.5.0-multihead-80"
+  },
+  "mumdia_version": "0.17.0"
+}

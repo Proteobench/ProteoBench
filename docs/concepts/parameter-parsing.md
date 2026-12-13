@@ -398,6 +398,45 @@ Example [here](https://github.com/Proteobench/ProteoBench/blob/main/test/params/
 
 \*For the Mascot path, the code first sets `allowed_miscleavages` from **PFA**, but a subsequent chained assignment immediately overwrites it with the **ERRORTOLERANT** flag value (also stored as a separate, undocumented `second_pass` field). The final stored value is therefore always the ERRORTOLERANT flag, not the PFA-derived value — this looks like an unintentional bug rather than intended behavior.
 
+### MuMDIA
+*File parsed: `experiment_manifest.json`, written beside the report tables of a multi-run search.
+Example [here](https://github.com/Proteobench/ProteoBench/blob/main/test/params/mumdia_experiment_manifest.json).*
+
+`config_json` below is the resolved configuration the manifest stores as a JSON string: every key
+with the value the search used, defaults included.
+
+| Parameter                | Parsed value |
+|--------------------------|--------------|
+| software_name            | MuMDIA (fixed) |
+| software_version         | **mumdia_version** |
+| search_engine            | MuMDIA (fixed) |
+| search_engine_version    | **mumdia_version** |
+| ident_fdr_psm            | **experiment.report.q_threshold**: the experiment-wide precursor q-value that selects the rows of `precursors.tsv` |
+| ident_fdr_peptide        | not parsed (the peptide q-value is a column of the table, not a row filter) |
+| ident_fdr_protein        | not parsed (as above) |
+| enable_match_between_runs | True unless **experiment.mbr** is `none` |
+| precursor_mass_tolerance | **extract.prec_tol_ppm** of `config_json`, symmetric |
+| fragment_mass_tolerance  | **extract.frag_tol_ppm** of `config_json`, symmetric (the configured value; a search with mass calibration replaces it with a learned tolerance) |
+| enzyme                   | **digest.enzyme** of `config_json`; not parsed for an imported library |
+| allowed_miscleavages     | **digest.missed_cleavages**; not parsed for an imported library |
+| min_peptide_length       | **digest.min_len**; not parsed for an imported library |
+| max_peptide_length       | **digest.max_len**; not parsed for an imported library |
+| fixed_mods               | **peptidoforms.fixed_mods**; not parsed for an imported library |
+| variable_mods            | **peptidoforms.variable_mods**; not parsed for an imported library |
+| max_mods                 | **peptidoforms.max_variable_mods**; not parsed for an imported library |
+| min_precursor_charge     | **peptidoforms.charge_min**; not parsed for an imported library |
+| max_precursor_charge     | **peptidoforms.charge_max**; not parsed for an imported library |
+| min_precursor_mz, max_precursor_mz, min_fragment_mz, max_fragment_mz | not parsed |
+| quantification_method    | built from **quant.fragment_selection** and **quant.window_centre** |
+| protein_inference        | not parsed |
+| abundance_normalization_ions | **experiment.cross_run_normalisation.method** (the normalisation of the `recipe_<run>` columns) and **experiment.lfq_normalisation.method** (that of the `normalised_<run>` columns), each when it ran |
+| predictors_library       | **model_identities.fragment_predictor** and **model_identities.rt_predictor** |
+| scan_window              | not parsed |
+
+A search is on an imported library when **model_identities.fragment_predictor** is
+`imported-library`. The library was then built outside the search, so its digestion settings are
+not in the manifest and are entered on the submission form.
+
 ### PEAKS
 *Parsed parameter file: parameters.txt
 Example [here](https://github.com/Proteobench/ProteoBench/blob/main/test/params/PEAKS_diaPASEF.txt).*
@@ -662,26 +701,33 @@ Same parsing logic as Casanovo/AdaNovo, with `software_name` fixed to `"ContraNo
 *Not implemented.* `deepnovo.py`'s `extract_params()` is a stub (`pass`, no body) and returns `None`. Selecting DeepNovo as the input format would fail downstream since no `ProteoBenchParameters` object is produced.
 
 ### InstaNovo
-*Parsed parameter file: config.yaml
-Example [here](https://github.com/Proteobench/ProteoBench/blob/main/test/params/denovo/instanovo/config.yaml).*
+*Parsed parameter file: the inference config (config.yaml).
+Examples: [v1.2.2 with InstaNovo+ refinement](https://github.com/Proteobench/ProteoBench/blob/main/test/params/denovo/instanovo/config_v1_2_2.yaml),
+[v1.2.2 InstaNovo+ only](https://github.com/Proteobench/ProteoBench/blob/main/test/params/denovo/instanovo/config_v1_2_2_diffusion_only.yaml),
+[older flat config](https://github.com/Proteobench/ProteoBench/blob/main/test/params/denovo/instanovo/config.yaml).*
+
+Where several keys are listed, the first one present in the config is used. A field whose keys are
+all absent is left empty.
 
 | Parameter                | Parsed value |
 |--------------------------|-------------|
 | software_name            | InstaNovo (fixed) |
-| checkpoint               | Parsed from **instanovo_model** |
-| n_beams                  | Parsed from **num_beams** |
-| n_peaks                  | Not parsed |
-| precursor_mass_tolerance | Not parsed |
-| min_peptide_length       | Not parsed |
+| software_version         | Parsed from **software_version** or **instanovo_version**; falls back to `1.2.2` when neither is present |
+| checkpoint               | Parsed from **instanovo_model** (or **model_path**, **model**). With InstaNovo+ refinement (**refine** set and an **instanovo_plus_model** named) both checkpoints are reported, e.g. `instanovo-v1.2.0; instanovoplus-v1.1.0`. InstaNovo+ run on its own reports **instanovo_plus_model** |
+| n_beams                  | Parsed from **num_beams** or **n_beams** |
+| n_peaks                  | Parsed from **n_peaks** |
+| precursor_mass_tolerance | Parsed from **precursor_mass_tol** or **precursor_mass_tolerance** (as written, without a unit); otherwise from **filter_precursor_ppm**, with the unit added (e.g. `20 ppm`) |
+| min_peptide_length       | Parsed from **min_peptide_len** or **min_length** |
 | max_peptide_length       | Parsed from **max_length** |
-| min_mz / max_mz          | Not parsed |
-| min_intensity / max_intensity | Not parsed |
-| tokens                   | Joined keys of **residue_remapping** |
+| min_mz / max_mz          | Parsed from **min_mz** / **max_mz** |
+| min_intensity            | Parsed from **min_intensity** |
+| max_intensity            | Not parsed |
+| tokens                   | Joined keys of **residues**. Not taken from **residue_remapping**, whose keys are input spellings that get rewritten, not model tokens; left empty when the config has no **residues** |
 | min_precursor_charge     | Not parsed |
 | max_precursor_charge     | Parsed from **max_charge** |
-| remove_precursor_tol     | Explicitly set to `None` (not present in InstaNovo's config) |
+| remove_precursor_tol     | Parsed from **remove_precursor_tol** |
 | isotope_error_range      | Parsed from **isotope_error_range** (stringified) |
-| decoding_strategy        | `"greedy search"` if **num_beams** == 1, else `"beam search"` |
+| decoding_strategy        | Checked in this order: `diffusion sampling` for InstaNovo+ run on its own (**diffusion_only** set, or only an **instanovo_plus_model** named); `knapsack beam search` if **use_knapsack** is set; `greedy search` if the number of beams is 1; `beam search` for any other number of beams; otherwise from **decoding** (`greedy` or `beam`) |
 
 ### Pi-HelixNovo
 *Parsed parameter file: config.yaml

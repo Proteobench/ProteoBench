@@ -20,6 +20,7 @@ QUANT_SOFTWARE_COLORS: dict = {
     "Proteome Discoverer": "#911eb4",
     "PEAKS": "#f032e6",
     "quantms": "#f5e830",
+    "MuMDIA": "#e6194b",
 }
 
 QUANT_SOFTWARE_MARKERS: dict = {
@@ -41,6 +42,7 @@ QUANT_SOFTWARE_MARKERS: dict = {
     "Proteome Discoverer": "hash",
     "PEAKS": "diamond-wide",
     "quantms": "hexagram",
+    "MuMDIA": "star-diamond",
 }
 
 # De novo sequencing module

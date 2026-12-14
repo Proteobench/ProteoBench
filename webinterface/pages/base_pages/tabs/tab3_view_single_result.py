@@ -456,6 +456,34 @@ def show_download_button(html_content: str, disabled: bool, sample_name: str) ->
     )
 
 
+def _tag_run_columns_for_pmultiqc(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Prefix per-run intensity columns with ``abundance_`` so pMultiQC can find them.
+
+    pMultiQC only recognises run columns containing ``_Condition_`` or ``abundance_``.
+    Modules whose raw file names lack ``_Condition_`` (e.g. Plasma, low input) would
+    otherwise crash pMultiQC. The run columns are the pivoted ``Raw file`` columns that
+    ``QuantScoresHYE.compute_condition_stats`` places between ``log2_A_vs_B`` and ``nr_observed``.
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        The intermediate (performance) data.
+
+    Returns
+    -------
+    pd.DataFrame
+        The data with run columns renamed, or unchanged if no renaming is needed or possible.
+    """
+    cols = list(df.columns)
+    if any("_Condition_" in c or "abundance_" in c for c in cols):
+        return df
+    if "log2_A_vs_B" not in cols or "nr_observed" not in cols:
+        return df
+    runs = cols[cols.index("log2_A_vs_B") + 1 : cols.index("nr_observed")]
+    return df.rename(columns={r: f"abundance_{r}" for r in runs})
+
+
 def create_pmultiqc_report_section(performance_data: pd.DataFrame) -> str:
     """
     Create a section in the Streamlit app to display the pMultiQC report.
@@ -477,6 +505,7 @@ def create_pmultiqc_report_section(performance_data: pd.DataFrame) -> str:
             tmp_dir = Path(tmp_dir)
             tmp_data = (tmp_dir / "data").resolve()
             tmp_data.mkdir(parents=True, exist_ok=True)
+            df_intermediate_results = _tag_run_columns_for_pmultiqc(df_intermediate_results)
             df_intermediate_results.to_csv(tmp_data / "result_performance.csv", index=False)
             file_out = tmp_dir
             try:

@@ -20,8 +20,10 @@ from typing import Any, Optional
 
 import pandas as pd
 import streamlit as st
+from apb_proteobench.api import ProteoBenchAnalysisResult
 
 from proteobench.io.parsing.parse_settings import ParseSettingsBuilder
+from proteobench.modules.quant.apb_workflow import module_fasta, validation_frame
 from proteobench.validation import (
     FastaReference,
     ModuleValidationConfig,
@@ -51,9 +53,9 @@ def _load_fasta_reference(fasta_url: str, fasta_filename: Optional[str]) -> Fast
     return FastaReference.from_url(fasta_url, member_filename=fasta_filename)
 
 
-def _build_standard_dataframe(ionmodule: Any, input_format: str, input_df: pd.DataFrame):
+def _build_standard_dataframe(ionmodule: Any, input_format: str, input_df: pd.DataFrame | ProteoBenchAnalysisResult):
     """
-    Re-derive the standardized result DataFrame by reusing the module parser.
+    Project APB annotations or re-derive the standardized result from a legacy upload.
 
     Parameters
     ----------
@@ -73,6 +75,8 @@ def _build_standard_dataframe(ionmodule: Any, input_format: str, input_df: pd.Da
         for PEAKS). Re-parsing here deterministically rediscovers the same
         corrections the original upload applied.
     """
+    if isinstance(input_df, ProteoBenchAnalysisResult):
+        return validation_frame(input_df), []
     parser = ParseSettingsBuilder(
         parse_settings_dir=ionmodule.parse_settings_dir,
         module_id=ionmodule.module_id,
@@ -231,7 +235,10 @@ def run_submission_validation(variables, ionmodule, user_input, params) -> Valid
         )
 
     config = _build_config(ionmodule, input_format)
-    fasta = _acquire_fasta(config, report)
+    if isinstance(input_df, ProteoBenchAnalysisResult):
+        fasta = FastaReference.from_path(str(module_fasta(ionmodule.module_id)))
+    else:
+        fasta = _acquire_fasta(config, report)
 
     try:
         core_report = validate_submission(

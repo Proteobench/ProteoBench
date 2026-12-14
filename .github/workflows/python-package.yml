@@ -1,4 +1,4 @@
-# This workflow will install Python dependencies, run tests and lint with a variety of Python versions
+# This workflow will install Python dependencies, run tests and lint with the supported Python version
 # For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-python
 
 name: Test Python package
@@ -7,7 +7,7 @@ on:
   push:
     branches: ["main"]
   pull_request:
-    branches: ["main"]
+    branches: ["main", "integration/1193-1011"]
 
 jobs:
   check-formatting:
@@ -21,17 +21,12 @@ jobs:
 
   lint-and-test:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.11", "3.12", "3.13"]
-
     steps:
       - uses: actions/checkout@v4
-      - name: Set up Python ${{ matrix.python-version }}
+      - name: Set up Python 3.13
         uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: "3.13"
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
@@ -67,16 +62,7 @@ jobs:
             echo "Error: Module grid not updated, run in docs folder: python generate_module_grid.py"
             exit 1
           fi
-      - name: check if parse settings TOMLs changed
-        id: toml_changed
-        run: |
-          if git diff --name-only origin/main...HEAD | grep -q 'io_parse_settings.*\.toml'; then
-            echo "changed=true" >> $GITHUB_OUTPUT
-          else
-            echo "changed=false" >> $GITHUB_OUTPUT
-          fi
       - name: ensure input files documentation tables are up-to-date
-        if: steps.toml_changed.outputs.changed == 'true'
         run: |
           cd docs
           python generate_input_tables.py

@@ -8,26 +8,12 @@ from pathlib import Path
 
 import toml
 
-SETTINGS_ROOT = Path(__file__).resolve().parent.parent / "proteobench" / "io" / "parsing" / "io_parse_settings"
-PARSE_SETTINGS_FILES_TOML = SETTINGS_ROOT / "parse_settings_files.toml"
+from proteobench.io.parsing.parse_settings import ParseSettingsBuilder
+from proteobench.modules.constants import MODULE_SETTINGS_DIRS
+
 DOCS_ROOT = Path(__file__).resolve().parent / "modules"
 
 DEFAULT_MARKER = "**Table: input files required for metric calculation and public submission**"
-
-# Relative paths under SETTINGS_ROOT — mirrors proteobench/modules/constants.py
-_MODULE_SETTINGS_SUBDIRS = {
-    "quant_lfq_DDA_ion_QExactive": "Quant/lfq/DDA/ion/QExactive",
-    "quant_lfq_DDA_ion_Astral": "Quant/lfq/DDA/ion/Astral",
-    "quant_lfq_DDA_peptidoform": "Quant/lfq/DDA/peptidoform",
-    "quant_lfq_DIA_ion_AIF": "Quant/lfq/DIA/ion/AIF",
-    "quant_lfq_DIA_ion_diaPASEF": "Quant/lfq/DIA/ion/diaPASEF",
-    "quant_lfq_DIA_ion_Astral": "Quant/lfq/DIA/ion/Astral",
-    "quant_lfq_DIA_ion_ZenoTOF": "Quant/lfq/DIA/ion/ZenoTOF",
-    "quant_lfq_DIA_ion_lowinput": "Quant/lfq/DIA/ion/lowinput",
-    "quant_lfq_DIA_ion_plasma": "Quant/lfq/DIA/ion/plasma",
-    "denovo_DDA_HCD": "denovo/DDA/HCD",
-    "entrapment_DIA_ion_Astral": "entrapment/DIA/ion/Astral",
-}
 
 # doc_file is relative to DOCS_ROOT (docs/modules/). table_marker defaults to
 # DEFAULT_MARKER; only the archived AIF page uses different wording ("used" instead
@@ -44,19 +30,14 @@ MODULE_DOC_CONFIG = {
     "quant_lfq_DIA_ion_Astral": {"doc_file": "dia/dia-ion-astral.md"},
     "quant_lfq_DIA_ion_ZenoTOF": {"doc_file": "dia/dia-ion-zenotof.md"},
     "quant_lfq_DIA_ion_lowinput": {"doc_file": "dia/dia-ion-lowinput.md"},
+    "quant_lfq_DIA_ion_Astral_lowinput": {"doc_file": "dia/dia-ion-astral-lowinput.md"},
+    "quant_lfq_DIA_ion_timsTOF_lowinput": {"doc_file": "dia/dia-ion-timstof-lowinput.md"},
     "quant_lfq_DIA_ion_plasma": {"doc_file": "dia/dia-ion-plasma.md"},
     "denovo_DDA_HCD": {"doc_file": "dda/denovo-dda-hcd.md"},
     # Entrapment has an extra "Parsed FDR column" between Input file and Parameter file —
     # the raw column each tool reports Q-values in, i.e. the [mapper] key renamed to "Q-Value".
     "entrapment_DIA_ion_Astral": {"doc_file": "dia/entrapment-dia-astral.md", "extra_column": "Parsed FDR column"},
 }
-
-
-def get_upload_info(tool_name: str, toml_path: Path) -> dict:
-    data = toml.load(toml_path)
-    base = data.get("upload_info", {})
-    override = data.get("upload_info_overrides", {}).get(tool_name, {})
-    return {**base, **override}
 
 
 def get_parsed_fdr_column(toml_path: Path) -> str:
@@ -106,20 +87,15 @@ def replace_table_in_markdown(md_text: str, table_marker: str, new_table: str) -
 
 
 def main() -> None:
-    parse_settings_files = toml.load(PARSE_SETTINGS_FILES_TOML)
-
     for module_id, config in MODULE_DOC_CONFIG.items():
-        tool_to_toml = parse_settings_files.get(module_id, {})
-        settings_dir = SETTINGS_ROOT / _MODULE_SETTINGS_SUBDIRS[module_id]
+        builder = ParseSettingsBuilder(MODULE_SETTINGS_DIRS[module_id], module_id)
         extra_column = config.get("extra_column")
 
         tools_data = []
-        for tool_name in sorted(tool_to_toml.keys()):
-            toml_filename = tool_to_toml[tool_name]
-            toml_path = settings_dir / toml_filename
-            info = get_upload_info(tool_name, toml_path)
+        for tool_name in sorted(builder.INPUT_FORMATS):
+            info = builder.get_upload_info(tool_name)
             if extra_column:
-                extra_value = get_parsed_fdr_column(toml_path)
+                extra_value = get_parsed_fdr_column(Path(builder.PARSE_SETTINGS_FILES[tool_name]))
                 tools_data.append((tool_name, info.get("datapoint_file", ""), extra_value, info.get("params_file", "")))
             else:
                 tools_data.append((tool_name, info.get("datapoint_file", ""), info.get("params_file", "")))

@@ -1,35 +1,15 @@
-import os
-import tomllib
+from pathlib import Path
+from shutil import copyfile
 
 import pandas as pd
 import pytest
 
-from proteobench.io.parsing.parse_ion import load_input_file
-from proteobench.io.parsing.parse_settings import ParseSettingsBuilder
-from proteobench.modules.entrapment.entrapment_base_module import EntrapmentModule
+from proteobench.io.parsing.apb_settings import ENTRAPMENT_MODULE
+from proteobench.modules.entrapment.apb_workflow import analyze_entrapment_upload
+from proteobench.modules.quant.apb_workflow import module_fasta
 from proteobench.score.entrapmentscores import EntrapmentScores
 
-TESTDATA_DIR = os.path.join(os.path.dirname(__file__), "data/entrapment")
-TESTDATA_FILE = os.path.join(TESTDATA_DIR, "entrapment_test_subset.parquet")
-PARSE_SETTINGS_DIR = os.path.abspath(
-    os.path.join(
-        os.path.dirname(__file__),
-        "..",
-        "proteobench",
-        "io",
-        "parsing",
-        "io_parse_settings",
-        "entrapment",
-        "DIA",
-        "ion",
-        "Astral",
-    )
-)
-
-# Full mapping file, as configured for the module (no local subset fixture is kept
-# around; matching against the full mapping is equivalent for this fixture's peptides).
-with open(os.path.join(PARSE_SETTINGS_DIR, "module_settings.toml"), "rb") as f:
-    MAPPING_FILE = tomllib.load(f)["general"]["mapping_file"]
+TESTDATA_DIR = Path(__file__).parent / "data/entrapment"
 
 # Ground truth baked into the fixture: a 100-row DIA-NN report subset built so that
 # the target/entrapment composition, and the pairing of entrapments to their real
@@ -47,28 +27,20 @@ NR_TARGETS = N_TARGETS_UNPAIRED + N_TARGETS_PAIRED
 NR_ENTRAPMENTS = N_ENTRAP_NO_PAIR + N_ENTRAP_OTHER_CHARGE + N_ENTRAP_LOWER + N_ENTRAP_HIGHER
 
 
-def _build_intermediate() -> pd.DataFrame:
-    """Run the fixture through the real entrapment parsing/mapping/scoring pipeline."""
-    input_df = load_input_file(TESTDATA_FILE, "DIA-NN")
-
-    parse_settings = ParseSettingsBuilder(
-        parse_settings_dir=PARSE_SETTINGS_DIR, module_id="entrapment_DIA_ion_Astral"
-    ).build_parser("DIA-NN")
-    standard_format = parse_settings.convert_to_standard_format(input_df)
-
-    # Bypass EntrapmentModule.__init__ (GitHub clone, remote mapping-file download)
-    # and point at the small local mapping fixture instead.
-    module = EntrapmentModule.__new__(EntrapmentModule)
-    module.mapping_file = MAPPING_FILE
-    mapped_df = module._apply_mapping(standard_format)
-
-    return EntrapmentScores().generate_intermediate(mapped_df)
+@pytest.fixture(scope="module")
+def astral_result(tmp_path_factory):
+    # Only the 95 intact target/entrapment pairs represented in the 100-row
+    # report, in their original order in the ProteoBench entrapment FASTA.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("PROTEOBENCH_FASTA_DIR", str(tmp_path_factory.mktemp("astral")))
+        copyfile(TESTDATA_DIR / "astral_subset.fasta", module_fasta(ENTRAPMENT_MODULE))
+        return analyze_entrapment_upload(TESTDATA_DIR / "entrapment_test_subset.parquet", "DIA-NN", {})
 
 
 class TestEntrapmentFDPCalculation:
     @pytest.fixture(autouse=True)
-    def _init(self):
-        self.intermediate = _build_intermediate()
+    def _init(self, astral_result):
+        self.intermediate, self.point, self.result = astral_result
         self.scores = EntrapmentScores()
 
     def test_target_and_entrapment_counts_match_fixture_design(self):
@@ -119,6 +91,8 @@ class TestEntrapmentFDPCalculation:
         expected = (NR_ENTRAPMENTS + nr_e_s_t + 2 * nr_e_t_s) / (NR_TARGETS + NR_ENTRAPMENTS)
         assert paired_fdp == pytest.approx(expected)
         assert paired_fdp == pytest.approx(0.20)
+        assert self.point.paired_FDP == pytest.approx(expected)
+        assert self.point.fdp_curve == self.result.scores["var.library_q_value"].model_dump()["fdp_curve"]
 
 
 class TestPairedFDPPrecursorPairing:

@@ -49,8 +49,6 @@ you upload results and submit them for public review.
 
 | Tool | Input file | Parameter file |
 |---|---|---|
-| Custom | `custom_input.tsv` | — |
-| PEAKS | `lfq.features.csv` | `*.txt` |
 | WOMBAT | `*.csv` | `config.yaml` |
 
 ```{note}

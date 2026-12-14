@@ -21,7 +21,6 @@ from proteobench.io.parsing.parse_settings import ParseSettingsBuilder
 from proteobench.modules.quant.quant_lfq_ion_DDA_QExactive import (
     DDAQuantIonModuleQExactive as IonModule,
 )
-from proteobench.utils.server_io import dataset_folder_exists
 
 from .base import BaseUIModule
 from .tabs import (
@@ -189,20 +188,6 @@ class QuantUIObjects(BaseUIModule):
                 "https://proteobench.cubimed.rub.de/"
             )
 
-        try:
-            resolved_hash = st.session_state[self.variables.all_datapoints][
-                st.session_state[self.variables.all_datapoints][st.session_state["old_new"] == "new"]
-            ]["intermediate_hash"].values[0]
-            if resolved_hash and dataset_folder_exists(resolved_hash):
-                st.error(
-                    f":no_entry: This dataset was already submitted. A folder for hash '{resolved_hash}' exists on the server. Submission disabled.",
-                    icon="🚫",
-                )
-                return
-        except Exception:
-            # Fail-soft; backend will still enforce protection
-            pass
-
         # Initialize Unchecked submission box variable
         if self.variables.check_submission not in st.session_state:
             st.session_state[self.variables.check_submission] = False
@@ -217,12 +202,16 @@ class QuantUIObjects(BaseUIModule):
             # Show the metadata uploader for tour preview even without a result file
             tab6_submit_results.generate_metadata_uploader(self.variables, self.user_input)
 
-        if self.user_input[self.variables.meta_data]:
+        if self.user_input[self.variables.meta_data] or (
+            self.variables.first_new_plot and self.user_input.get("input_format") == "Custom"
+        ):
             params = tab6_submit_results.load_user_parameters(
                 variables=self.variables,
                 ionmodule=self.ionmodule,
                 user_input=self.user_input,
             )
+            if params is None:
+                return
             st.session_state[self.variables.params_file_dict] = params.__dict__
             self.params_file_dict_copy = copy.deepcopy(params.__dict__)
 

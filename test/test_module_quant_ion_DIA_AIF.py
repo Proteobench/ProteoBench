@@ -2,12 +2,15 @@ import os
 
 import pandas as pd
 import pytest
+from apb_proteobench.api import ProteoBenchAnalysisResult
 
 from proteobench.exceptions import DatapointGenerationError
 from proteobench.io.parsing.parse_ion import load_input_file
 from proteobench.io.parsing.parse_settings import ParseSettingsBuilder
 from proteobench.modules.quant.quant_lfq_ion_DIA_AIF import DIAQuantIonModuleAIF
 from proteobench.score.quantscoresHYE import QuantScoresHYE
+
+pytestmark = pytest.mark.usefixtures("quant_fasta_dir")
 
 TESTDATA_DIR = os.path.join(os.path.dirname(__file__), "data/quant/quant_lfq_ion_DIA_AIF")
 TESTDATA_FILES = {
@@ -57,7 +60,11 @@ class TestSoftwareToolOutputParsing:
     @pytest.mark.parametrize("software_tool", TESTED_SOFTWARE_TOOLS)
     def test_valid_and_supported_search_tool_settings_exists(self, software_tool):
         parse_settings = ParseSettingsBuilder(parse_settings_dir=PARSE_SETTINGS_DIR, module_id="quant_lfq_DIA_ion_AIF")
-        assert software_tool in parse_settings.INPUT_FORMATS
+        assert software_tool in parse_settings.PARSE_SETTINGS_FILES
+        if software_tool in {"MuMDIA", "MSAID"}:
+            assert software_tool not in parse_settings.INPUT_FORMATS
+        else:
+            assert software_tool in parse_settings.INPUT_FORMATS
 
     @pytest.mark.parametrize("software_tool", TESTED_SOFTWARE_TOOLS)
     def test_loaded_software_tool_output_contains_data(self, software_tool):
@@ -132,7 +139,7 @@ class TestDIAQuantIonModule:
         )
         assert isinstance(intermediate_metric_df, pd.DataFrame)
         assert isinstance(all_datapoints, pd.DataFrame)
-        assert isinstance(input_df, pd.DataFrame)
+        assert isinstance(input_df, ProteoBenchAnalysisResult)
 
     def test_results_column_in_new_data_point_contains_correct_number_of_entries(self):
         _, all_datapoints, _ = DIAQuantIonModuleAIF("").benchmarking(

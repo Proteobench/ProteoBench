@@ -1,104 +1,15 @@
-"""
-Benchmarking functionality for quantification modules.
-"""
+"""Benchmark quantitative uploads through the same APB path in timed and ordinary runs."""
 
-from concurrent.futures import ProcessPoolExecutor, as_completed
-from functools import partial, wraps
-from typing import Callable, Dict, List, Optional, Tuple, Type
+from pathlib import Path
+from time import perf_counter
+from typing import Dict, Optional, Tuple
 
 import pandas as pd
+from apb_proteobench.api import ProteoBenchAnalysisResult
 from pandas import DataFrame
 
-from proteobench.datapoint.quant_datapoint import QuantDatapointHYE
-from proteobench.exceptions import (
-    ConvertStandardFormatError,
-    DatapointAppendError,
-    DatapointGenerationError,
-    IntermediateFormatGenerationError,
-    ParseError,
-    ParseSettingsError,
-    QuantificationError,
-)
-from proteobench.io.parsing.parse_ion import load_input_file
-from proteobench.io.parsing.parse_settings import ParseSettingsBuilder
-from proteobench.score.quantscoresHYE import QuantScoresHYE
-
-
-def handle_benchmarking_error(error_type: Type[Exception], error_message: str):
-    """
-    Decorator to handle benchmarking errors with custom error messages.
-
-    Parameters
-    ----------
-    error_type : Type[Exception]
-        The type of exception to catch
-    error_message : str
-        The error message to raise if the exception occurs
-    """
-
-    def decorator(func: Callable):
-        @wraps(func)
-        def wrapper(*args, **kwargs):
-            try:
-                return func(*args, **kwargs)
-            except error_type as e:
-                raise error_type(f"{error_message}: {e}")
-            except Exception as e:
-                raise error_type(f"Unexpected error in {func.__name__}: {e}")
-
-        return wrapper
-
-    return decorator
-
-
-@handle_benchmarking_error(ParseError, "Error parsing input file")
-def _load_input(input_file: str, input_format: str, input_file_secondary: str = None) -> DataFrame:
-    """Load and parse the input file."""
-    return load_input_file(input_file, input_format, input_file_secondary)
-
-
-@handle_benchmarking_error(ParseSettingsError, "Error parsing settings")
-def _load_settings(parse_settings_dir: str, module_id: str, input_format: str):
-    """Load and parse the settings file."""
-    return ParseSettingsBuilder(parse_settings_dir=parse_settings_dir, module_id=module_id).build_parser(input_format)
-
-
-@handle_benchmarking_error(ConvertStandardFormatError, "Error converting to standard format")
-def _convert_format(parse_settings, input_df: DataFrame):
-    """Convert input to standard format."""
-    return parse_settings.convert_to_standard_format(input_df)
-
-
-@handle_benchmarking_error(QuantificationError, "Error generating quantification scores")
-def _create_quant_scores(precursor_column_name: str, parse_settings):
-    """Create quantification scores."""
-    return QuantScoresHYE(precursor_column_name, parse_settings.species_expected_ratio(), parse_settings.species_dict())
-
-
-@handle_benchmarking_error(IntermediateFormatGenerationError, "Error generating intermediate data structure")
-def _generate_intermediate(quant_score, standard_format, replicate_to_raw):
-    """Generate intermediate data structure."""
-    return quant_score.generate_intermediate(standard_format, replicate_to_raw)
-
-
-@handle_benchmarking_error(DatapointGenerationError, "Error generating datapoint")
-def _generate_datapoint(
-    intermediate_metric_structure, input_format, user_input, default_cutoff_min_feature, max_nr_observed=None
-):
-    """Generate datapoint."""
-    return QuantDatapointHYE.generate_datapoint(
-        intermediate_metric_structure,
-        input_format,
-        user_input,
-        default_cutoff_min_feature=default_cutoff_min_feature,
-        max_nr_observed=max_nr_observed,
-    )
-
-
-@handle_benchmarking_error(DatapointAppendError, "Error adding current data point")
-def _append_datapoint(add_datapoint_func, current_datapoint, all_datapoints):
-    """Append datapoint to all datapoints."""
-    return add_datapoint_func(current_datapoint, all_datapoints=all_datapoints)
+from proteobench.exceptions import DatapointGenerationError
+from proteobench.modules.quant.apb_workflow import analyze_quant_upload, quant_datapoint
 
 
 def run_benchmarking(
@@ -113,7 +24,8 @@ def run_benchmarking(
     add_datapoint_func=None,
     input_file_secondary: str = None,
     max_nr_observed: int = None,
-) -> Tuple[DataFrame, DataFrame, DataFrame]:
+    parameter_files: tuple[Path, ...] = (),
+) -> Tuple[DataFrame, DataFrame, ProteoBenchAnalysisResult]:
     """
     Run the benchmarking workflow.
 
@@ -139,45 +51,30 @@ def run_benchmarking(
         Function to add the current datapoint to all datapoints. If None, the datapoint won't be added.
     input_file_secondary : str, optional
         Path to a secondary input file (used for some formats like AlphaDIA).
+    max_nr_observed : int, optional
+        Expected number of cutoffs in the module design.
+    parameter_files : tuple of Path, optional
+        Original vendor search parameter files.
 
     Returns
     -------
-    Tuple[DataFrame, DataFrame, DataFrame]
-        A tuple containing the intermediate data structure, all data points, and the input DataFrame.
+    Tuple[DataFrame, DataFrame, ProteoBenchAnalysisResult]
+        A tuple containing the intermediate data structure, all data points, and the scored APB result.
     """
-    # Load and parse input file
-    input_df = _load_input(input_file, input_format, input_file_secondary)
-
-    # Load and parse settings
-    parse_settings = _load_settings(parse_settings_dir, module_id, input_format)
-
-    # Convert to standard format
-    standard_format, replicate_to_raw = _convert_format(parse_settings, input_df)
-
-    # Create quantification scores
-    quant_score = _create_quant_scores(precursor_column_name, parse_settings)
-
-    # Generate intermediate structure
-    intermediate_metric_structure = _generate_intermediate(quant_score, standard_format, replicate_to_raw)
-
-    # Generate datapoint
-    current_datapoint = _generate_datapoint(
-        intermediate_metric_structure,
+    return run_benchmarking_with_timing(
+        input_file,
         input_format,
         user_input,
-        default_cutoff_min_feature,
-        max_nr_observed=max_nr_observed,
-    )
-
-    # Add datapoint if function provided
-    if add_datapoint_func is not None:
-        all_datapoints = _append_datapoint(add_datapoint_func, current_datapoint, all_datapoints)
-
-    return (
-        intermediate_metric_structure,
         all_datapoints,
-        input_df,
-    )
+        parse_settings_dir,
+        module_id,
+        precursor_column_name,
+        default_cutoff_min_feature,
+        add_datapoint_func,
+        input_file_secondary,
+        max_nr_observed,
+        parameter_files,
+    )[:3]
 
 
 def run_benchmarking_with_timing(
@@ -192,7 +89,8 @@ def run_benchmarking_with_timing(
     add_datapoint_func=None,
     input_file_secondary: str = None,
     max_nr_observed: int = None,
-) -> Tuple[DataFrame, DataFrame, DataFrame, Dict[str, float]]:
+    parameter_files: tuple[Path, ...] = (),
+) -> Tuple[DataFrame, DataFrame, ProteoBenchAnalysisResult, Dict[str, float]]:
     """
     Run the benchmarking workflow with timing information.
 
@@ -218,59 +116,38 @@ def run_benchmarking_with_timing(
         Function to add the current datapoint to all datapoints. If None, the datapoint won't be added.
     input_file_secondary : str, optional
         Path to a secondary input file (used for some formats like AlphaDIA).
+    max_nr_observed : int, optional
+        Expected number of cutoffs in the module design.
+    parameter_files : tuple of Path, optional
+        Original vendor search parameter files.
 
     Returns
     -------
-    Tuple[DataFrame, DataFrame, DataFrame, Dict[str, float]]
-        A tuple containing the intermediate data structure, all data points, the input DataFrame,
+    Tuple[DataFrame, DataFrame, ProteoBenchAnalysisResult, Dict[str, float]]
+        A tuple containing the intermediate data structure, all data points, the scored APB result,
         and a dictionary of timing information.
     """
-    import time
-    from contextlib import contextmanager
-
-    timings: Dict[str, float] = {}
-
-    @contextmanager
-    def time_block(label: str):
-        t0 = time.perf_counter()
-        yield
-        timings[label] = time.perf_counter() - t0
-
-    with time_block("load_input_file"):
-        input_df = load_input_file(input_file, input_format, input_file_secondary)
-
-    with time_block("parse_settings"):
-        parse_settings = ParseSettingsBuilder(parse_settings_dir=parse_settings_dir, module_id=module_id).build_parser(
-            input_format
-        )
-
-    with time_block("convert_to_standard_format"):
-        standard_format, replicate_to_raw = parse_settings.convert_to_standard_format(input_df)
-
-    with time_block("instantiate_quant_scores"):
-        quant_score = QuantScoresHYE(
-            precursor_column_name, parse_settings.species_expected_ratio(), parse_settings.species_dict()
-        )
-
-    with time_block("generate_intermediate"):
-        intermediate_metric_structure = quant_score.generate_intermediate(standard_format, replicate_to_raw)
-
-    with time_block("generate_datapoint"):
-        current_datapoint = QuantDatapointHYE.generate_datapoint(
-            intermediate_metric_structure,
-            input_format,
-            user_input,
-            default_cutoff_min_feature=default_cutoff_min_feature,
-            max_nr_observed=max_nr_observed,
-        )
-
-    if add_datapoint_func is not None:
-        with time_block("append_datapoint"):
-            all_datapoints = add_datapoint_func(current_datapoint, all_datapoints=all_datapoints)
-
-    return (
-        intermediate_metric_structure,
-        all_datapoints,
-        input_df,
-        timings,
+    if input_format != "Custom" and not parameter_files and "software_version" not in user_input:
+        raise DatapointGenerationError("Missing software_version in submission metadata")
+    start = perf_counter()
+    result = analyze_quant_upload(
+        Path(input_file),
+        module_id,
+        input_format,
+        tuple(Path(path) for path in parameter_files),
+        Path(input_file_secondary) if input_file_secondary else None,
     )
+    analyzed = perf_counter()
+    (layer,) = result.layers.values()
+    if max_nr_observed is not None and max_nr_observed != len(layer.analysis.scores.results):
+        raise ValueError(f"Cutoff count {max_nr_observed} conflicts with the {module_id} design")
+    point = quant_datapoint(result, input_format, user_input, default_cutoff_min_feature)
+    generated = perf_counter()
+    if add_datapoint_func is not None:
+        all_datapoints = add_datapoint_func(point, all_datapoints=all_datapoints)
+    timings = {
+        "apb_analysis": analyzed - start,
+        "generate_datapoint": generated - analyzed,
+        "append_datapoint": perf_counter() - generated,
+    }
+    return layer.analysis.diagnostics.legacy, all_datapoints, result, timings

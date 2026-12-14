@@ -10,6 +10,7 @@ import requests
 import toml
 from bs4 import BeautifulSoup
 
+from proteobench.modules.apb_submission import APB_MODULES, submit_upload
 from proteobench.modules.denovo.denovo_DDA_HCD import DDAHCDDeNovoModule
 from proteobench.modules.entrapment.entrapment_ion_DIA_Astral import DIAEntrapmentIonModuleAstral
 from proteobench.modules.quant.quant_lfq_ion_DDA_Astral import DDAQuantIonAstralModule
@@ -294,12 +295,12 @@ def make_submission(
     Parameters
     ----------
     submission_files : list of dict, optional
-        One dict per submission. Each must carry `input_file`, `input_type` and `param_file`.
+        One dict per submission. Supply `input_file`, `input_type` and `param_file` (a path or ordered list for APB, optional for Custom).
         `user_comments` is optional. Any of `default_cutoff_min_feature`, `evaluation_type`,
         `max_nr_observed` or `input_file_secondary` is forwarded to `benchmarking()` only if
         the target module accepts it (see `OPTIONAL_BENCHMARKING_KEYS`).
     token : str
-        GitHub token, used both to read the results repo and to push the pull request branch.
+        GitHub token for legacy modules. APB requires PROTEOBENCH_APB_TOKEN.
     module_name : str
         Key into `MODULE_CLASSES`.
     submission_source : str, optional
@@ -325,10 +326,17 @@ def make_submission(
 
     pull_request_urls = []
     for submission_settings in submission_files or []:
-        missing = [key for key in REQUIRED_SUBMISSION_KEYS if key not in submission_settings]
+        module_id = getattr(module_class, "module_id", None)
+        required = REQUIRED_SUBMISSION_KEYS
+        if module_id in APB_MODULES and submission_settings.get("input_type") == "Custom":
+            required = ("input_file", "input_type")
+        missing = [key for key in required if key not in submission_settings]
         if missing:
             raise KeyError(f"Submission is missing {missing}; got keys {sorted(submission_settings)}.")
 
+        if module_id in APB_MODULES:
+            pull_request_urls.append(submit_upload(module_id, submission_settings, submission_source))
+            continue
         input_file = submission_settings["input_file"]
         input_type = submission_settings["input_type"]
         user_comments = submission_settings.get("user_comments", "no comments")

@@ -1,7 +1,7 @@
 import inspect
 import json
-import os
 import tempfile
+from pathlib import Path
 
 import streamlit as st
 from streamlit_utils import display_error, get_error_suggestions
@@ -36,7 +36,10 @@ def show_software_selector_and_alphadia_info(variables, parsesettingsbuilder, us
         st.info(datapoint_desc)
 
     # Display AlphaDIA-specific information text only (file uploader will be shown after main uploader)
-    if selected_format == "AlphaDIA":
+    if (
+        selected_format == "AlphaDIA"
+        and getattr(parsesettingsbuilder, "MODULE_ID", None) != "entrapment_DIA_ion_Astral"
+    ):
         st.info(
             "ℹ️**If submitting AlphaDIA output from versions >= 2.0, please submit the precursors.parquet or precursors.tsv file only and ignore the secondary file uploader.**\n"
             "**If not, you have the following options:**\n\n"
@@ -204,30 +207,9 @@ def run_benchmarking_process(variables, ionmodule, user_input):
 
     Returns
     -------
-    Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]
-        The benchmarking results, all data points, and the input data frame.
+    tuple
+        Wide results, updated data points and the scored APB result or module input frame.
     """
-    # Get file extension from uploaded file to preserve it in temp file
-    _, file_extension = os.path.splitext(user_input["input_csv"].name)
-
-    with tempfile.NamedTemporaryFile(delete=False, suffix=file_extension) as tmp_file:
-        tmp_file.write(user_input["input_csv"].getbuffer())
-        tmp_file.flush()
-
-    # For AlphaDIA, also create temporary file for secondary input
-    tmp_file_secondary_name = None
-    if user_input.get("input_csv_secondary"):
-        _, file_extension_secondary = os.path.splitext(user_input["input_csv_secondary"].name)
-        with tempfile.NamedTemporaryFile(delete=False, suffix=file_extension_secondary) as tmp_file_secondary:
-            tmp_file_secondary.write(user_input["input_csv_secondary"].getbuffer())
-            tmp_file_secondary.flush()
-            tmp_file_secondary_name = tmp_file_secondary.name
-        user_input["input_csv_secondary"].seek(0)
-
-    # reload buffer: https://stackoverflow.com/a/64478151/9684872
-    user_input["input_csv"].seek(0)
-    user_input_tmp = tmp_file.name
-
     # Get slider value if module uses sliders (e.g., quant module)
     if hasattr(variables, "slider_id_submitted_uuid") and hasattr(variables, "default_val_slider"):
         slider_uuid_key = st.session_state.get(variables.slider_id_submitted_uuid)
@@ -258,23 +240,33 @@ def run_benchmarking_process(variables, ionmodule, user_input):
     if set_slider_val is not None:
         benchmark_kwargs["default_cutoff_min_feature"] = set_slider_val
 
-    # Only add secondary file if provided
-    if tmp_file_secondary_name:
-        benchmark_kwargs["input_file_secondary"] = tmp_file_secondary_name
-
     if max_nr_observed is not None:
         benchmark_kwargs["max_nr_observed"] = max_nr_observed
 
-    # Not every module's benchmarking() accepts every optional kwarg above
-    # (e.g. the entrapment module has no cutoff/max_nr_observed parameters).
-    # Only forward the ones the target method actually declares, unless it
-    # accepts **kwargs itself.
-    signature = inspect.signature(ionmodule.benchmarking)
-    accepts_var_kwargs = any(param.kind == inspect.Parameter.VAR_KEYWORD for param in signature.parameters.values())
-    if not accepts_var_kwargs:
-        benchmark_kwargs = {key: value for key, value in benchmark_kwargs.items() if key in signature.parameters}
+    # APB identifies paired exports by name. Only use the final component of each upload.
+    with tempfile.TemporaryDirectory(prefix="proteobench-upload-") as directory:
+        primary = Path(directory, Path(user_input["input_csv"].name).name)
+        primary.write_bytes(user_input["input_csv"].getbuffer())
+        user_input["input_csv"].seek(0)
+        secondary = user_input.get("input_csv_secondary")
+        if secondary:
+            companion = Path(directory, Path(secondary.name).name)
+            if companion == primary:
+                raise ValueError("Two input files must have distinct names")
+            companion.write_bytes(secondary.getbuffer())
+            secondary.seek(0)
+            benchmark_kwargs["input_file_secondary"] = str(companion)
 
-    return ionmodule.benchmarking(user_input_tmp, **benchmark_kwargs)
+        # Not every module's benchmarking() accepts every optional kwarg above
+        # (e.g. the entrapment module has no cutoff/max_nr_observed parameters).
+        # Only forward the ones the target method actually declares, unless it
+        # accepts **kwargs itself.
+        signature = inspect.signature(ionmodule.benchmarking)
+        accepts_var_kwargs = any(param.kind == inspect.Parameter.VAR_KEYWORD for param in signature.parameters.values())
+        if not accepts_var_kwargs:
+            benchmark_kwargs = {key: value for key, value in benchmark_kwargs.items() if key in signature.parameters}
+
+        return ionmodule.benchmarking(str(primary), **benchmark_kwargs)
 
 
 def store_submission_keyword(variables, all_datapoints, user_input) -> None:

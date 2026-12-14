@@ -15,6 +15,7 @@ import pandas as pd
 import toml
 from psm_utils import Peptidoform
 
+from .apb_settings import settings_files, upload_formats
 from .parse_ion import get_proforma_bracketed
 from .run_name_matching import RunNameMatch, match_run_names
 
@@ -71,9 +72,7 @@ class ParseSettingsBuilder:
             The ID of the module used to fetch the specific parse settings.
         """
 
-        self.PARSE_SETTINGS_TOMLS = toml.load(
-            os.path.join(os.path.dirname(__file__), "io_parse_settings", "parse_settings_files.toml")
-        )
+        self.PARSE_SETTINGS_TOMLS = settings_files()
 
         try:
             self.PARSE_SETTINGS_FILES = {
@@ -86,7 +85,7 @@ class ParseSettingsBuilder:
             )
 
         self.PARSE_SETTINGS_FILES_MODULE = os.path.join(parse_settings_dir, "module_settings.toml")
-        self.INPUT_FORMATS = list(self.PARSE_SETTINGS_FILES.keys())
+        self.INPUT_FORMATS = list(upload_formats(module_id))
         self.MODULE_ID = module_id
 
         # Check if all files are present

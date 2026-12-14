@@ -451,9 +451,9 @@ class LFQPYEPlotGenerator(LFQHYEPlotGenerator):
         # Define colors for species
         color_map = {species: data["color"] for species, data in species_expected_ratio.items()}
 
-        performance_data["logIntensityMean"] = (
-            performance_data["log_Intensity_mean_A"] + performance_data["log_Intensity_mean_B"]
-        ) / 2
+        performance_data = performance_data.assign(
+            logIntensityMean=(performance_data["log_Intensity_mean_A"] + performance_data["log_Intensity_mean_B"]) / 2
+        )
 
         fig = px.scatter(
             performance_data,

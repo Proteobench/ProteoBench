@@ -6,8 +6,10 @@ from dataclasses import dataclass
 from typing import Any, Optional
 
 import streamlit as st
+from apb_proteobench.api import EntrapmentAnalysisResult, ProteoBenchAnalysisResult
 from streamlit_extras.let_it_rain import rain
 
+from proteobench.modules.apb_submission import APB_MODULES, IDENTITY, submit_upload
 from proteobench.exceptions import DatasetAlreadyExistsOnServerError
 from proteobench.io.parsing.utils import add_maxquant_fixed_modifications
 
@@ -229,6 +231,26 @@ def submit_to_repository(
     if not button_pressed:  # if button_pressed is None
         return None
 
+    if ionmodule.module_id in APB_MODULES:
+        # Tab 2 was only a preview. Parse again with the reviewed search files.
+        changes = {k: v for k, v in vars(params).items() if str(v) != str(params_from_file.get(k))}
+        upload = {
+            "input_file": user_input["input_csv"],
+            "input_file_secondary": user_input.get("input_csv_secondary"),
+            "input_type": user_input["input_format"],
+            "param_file": user_input[variables.meta_data],
+            "user_comments": user_input["comments_for_submission"],
+            "corrections": changes,
+            "default_cutoff_min_feature": getattr(variables, "default_val_slider", 3),
+            **{k: user_input.get(k, "") for k in IDENTITY},
+        }
+        try:
+            return submit_upload(ionmodule.module_id, upload, submission_source)
+        except Exception as exc:
+            st.session_state.pop(variables.submit, None)
+            st.error(f"Submission failed: {exc}", icon="🚨")
+            return None
+
     # Run automated submission checks (results vs parameters vs reference FASTA).
     # These never block submission: the findings are shown to the submitter and
     # included in the pull-request description for the reviewers.
@@ -310,7 +332,10 @@ def copy_dataframes_for_submission(variables) -> None:
             variables.all_datapoints_submitted
         ].copy()
     if st.session_state[variables.input_df] is not None:
-        st.session_state[variables.input_df_submission] = st.session_state[variables.input_df].copy()
+        result = st.session_state[variables.input_df]
+        st.session_state[variables.input_df_submission] = (
+            result if isinstance(result, (ProteoBenchAnalysisResult, EntrapmentAnalysisResult)) else result.copy()
+        )
     if st.session_state[variables.result_perf] is not None:
         st.session_state[variables.result_performance_submission] = st.session_state[variables.result_perf].copy()
 

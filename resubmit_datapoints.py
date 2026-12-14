@@ -2,8 +2,9 @@
 """
 Resubmission script for ProteoBench datapoints.
 
-Re-runs the ProteoBench benchmarking pipeline on previously submitted datapoints,
-incorporating user parameter corrections from Proteobot PR bodies when available.
+Rescore APB submissions from retained imports, comments and reviewed corrections.
+Use --create-pr to propose each replacement in its module's test repository.
+For legacy processing select the de novo or DIA peptidoform module explicitly.
 
 Usage:
     # Dry run — list what would be processed
@@ -20,7 +21,10 @@ Usage:
 
 Environment variables:
     PROTEOBENCH_DATA_DIR  Path to the directory containing hash folders with zip archives (required)
-    GITHUB_TOKEN          GitHub token for API access (required for PR listing)
+    PROTEOBENCH_FASTA_DIR  Unpacked FASTA references for scoring
+    PROTEOBENCH_APB_TARGETS  Test repositories and dataset destinations for APB publication
+    PROTEOBENCH_APB_TOKEN  Test-only GitHub token for APB publication
+    GITHUB_TOKEN          GitHub token for legacy modules
 """
 
 from __future__ import annotations
@@ -48,28 +52,12 @@ import requests
 
 from proteobench.github.gh import GithubProteobotRepo
 from proteobench.io.parsing.utils import add_maxquant_fixed_modifications
+from proteobench.io.submission_archive import read_metadata
+from proteobench.modules.apb_submission import APB_MODULES, rescore_upload
 from proteobench.modules.denovo.denovo_base import DeNovoModule
 from proteobench.modules.denovo.denovo_DDA_HCD import DDAHCDDeNovoModule
 from proteobench.modules.entrapment.entrapment_base_module import EntrapmentModule
-from proteobench.modules.entrapment.entrapment_ion_DIA_Astral import DIAEntrapmentIonModuleAstral
 from proteobench.modules.quant.quant_base_module import QuantModule
-from proteobench.modules.quant.quant_lfq_ion_DDA_Astral import DDAQuantIonAstralModule
-from proteobench.modules.quant.quant_lfq_ion_DDA_QExactive import (
-    DDAQuantIonModuleQExactive,
-)
-from proteobench.modules.quant.quant_lfq_ion_DIA_AIF import DIAQuantIonModuleAIF
-from proteobench.modules.quant.quant_lfq_ion_DIA_Astral import DIAQuantIonModuleAstral
-from proteobench.modules.quant.quant_lfq_ion_DIA_diaPASEF import (
-    DIAQuantIonModulediaPASEF,
-)
-from proteobench.modules.quant.quant_lfq_ion_DIA_Plasma import DIAQuantIonModulePlasma
-from proteobench.modules.quant.quant_lfq_ion_DIA_lowinput import (
-    DIAQuantIonModulediaSC,
-)
-from proteobench.modules.quant.quant_lfq_ion_DIA_ZenoTOF import DIAQuantIonModuleZenoTOF
-from proteobench.modules.quant.quant_lfq_peptidoform_DDA import (
-    DDAQuantPeptidoformModule,
-)
 from proteobench.modules.quant.quant_lfq_peptidoform_DIA import (
     DIAQuantPeptidoformModule,
 )
@@ -85,24 +73,10 @@ _PARAMS_JSON_DIR = Path(__file__).parent / "proteobench" / "io" / "params" / "js
 
 REPO_MODULE_REGISTRY: dict[str, tuple[str, type, Path]] = {
     # fmt: off
-    # Quant — DDA ion
-    "Results_quant_ion_DDA":              ("quant_lfq_DDA_ion_QExactive",   DDAQuantIonModuleQExactive,  _PARAMS_JSON_DIR / "Quant" / "quant_lfq_DDA_ion.json"),
-    "Results_quant_ion_DDA_Astral":       ("quant_lfq_DDA_ion_Astral",      DDAQuantIonAstralModule,     _PARAMS_JSON_DIR / "Quant" / "quant_lfq_DDA_ion.json"),
-    # Quant — DDA peptidoform
-    "Results_quant_peptidoform_DDA":      ("quant_lfq_DDA_peptidoform",     DDAQuantPeptidoformModule,   _PARAMS_JSON_DIR / "Quant" / "quant_lfq_DDA_peptidoform.json"),
-    # Quant — DIA ion
-    "Results_quant_ion_DIA":              ("quant_lfq_DIA_ion_AIF",         DIAQuantIonModuleAIF,        _PARAMS_JSON_DIR / "Quant" / "quant_lfq_DIA_ion.json"),
-    "Results_quant_ion_DIA_diaPASEF":     ("quant_lfq_DIA_ion_diaPASEF",   DIAQuantIonModulediaPASEF,   _PARAMS_JSON_DIR / "Quant" / "quant_lfq_DIA_ion.json"),
-    "Results_quant_ion_DIA_lowinput":   ("quant_lfq_DIA_ion_lowinput", DIAQuantIonModulediaSC,      _PARAMS_JSON_DIR / "Quant" / "quant_lfq_DIA_ion.json"),
-    "Results_quant_ion_DIA_Astral":       ("quant_lfq_DIA_ion_Astral",     DIAQuantIonModuleAstral,     _PARAMS_JSON_DIR / "Quant" / "quant_lfq_DIA_ion.json"),
-    "Results_quant_lfq_DIA_ion_ZenoTOF":  ("quant_lfq_DIA_ion_ZenoTOF",   DIAQuantIonModuleZenoTOF,    _PARAMS_JSON_DIR / "Quant" / "quant_lfq_DIA_ion.json"),
-    "Results_quant_ion_DIA_plasma":       ("quant_lfq_DIA_ion_Plasma",     DIAQuantIonModulePlasma,     _PARAMS_JSON_DIR / "Quant" / "quant_lfq_DIA_ion.json"), 
     # Quant — DIA peptidoform
     "Results_quant_peptidoform_DIA":      ("quant_lfq_DIA_peptidoform",     DIAQuantPeptidoformModule,   _PARAMS_JSON_DIR / "Quant" / "quant_lfq_DIA_peptidoform.json"),
     # De novo
     "Results_denovo_lfq_DDA_HCD":        ("denovo_DDA_HCD",                DDAHCDDeNovoModule,          _PARAMS_JSON_DIR / "denovo" / "denovo_DDA_HCD.json"),
-    # Entrapment
-    "Results_entrapment_ion_DIA_Astral":  ("entrapment_DIA_ion_Astral",     DIAEntrapmentIonModuleAstral, _PARAMS_JSON_DIR / "Entrapment" / "entrapment_DIA_ion.json"),
     # fmt: on
 }
 
@@ -1581,8 +1555,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--create-pr",
         action="store_true",
-        help="Create pull requests on Proteobot repos with updated datapoint JSONs. "
-        "Requires GITHUB_TOKEN with push access to Proteobot repos. "
+        help="Propose rescored points in the configured repositories. "
+        "APB uses PROTEOBENCH_APB_TOKEN. Legacy modules use GITHUB_TOKEN. "
         "Without this flag, JSONs are only written to --output-dir (if set).",
     )
     parser.add_argument(
@@ -1594,6 +1568,57 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def rescore_archives(args: argparse.Namespace, root: Path) -> int:
+    """
+    Rescore selected APB submissions from their original inputs.
+
+    Parameters
+    ----------
+    args : argparse.Namespace
+        Discovery filters, output location and publication choice.
+    root : Path
+        Dedicated APB submission store.
+
+    Returns
+    -------
+    int
+        Number of withheld submissions.
+    """
+    if args.delete_failed or args.no_zip:
+        raise ValueError("APB retains verified archives and never deletes failed submissions.")
+    output = Path(args.output_dir) if args.output_dir else root
+    if not root.is_dir():
+        raise FileNotFoundError(root)
+    keys = (
+        sorted(set(args.hash))
+        if args.hash
+        else sorted(path.name for path in root.iterdir() if path.is_dir() and re.fullmatch(r"[0-9a-f]{40}", path.name))
+    )
+    failures = 0
+    for key in keys:
+        try:
+            if not re.fullmatch(r"[0-9a-f]{40}", key):
+                raise ValueError("Invalid submission hash.")
+            archive = root / key / f"{key}_data.zip"
+            metadata = read_metadata(archive)
+            if args.module and metadata["module"] != args.module:
+                continue
+            if args.software and metadata["tool"] != args.software:
+                continue
+            logger.info("%s %s %s", key, metadata["module"], metadata["tool"])
+            if args.dry_run:
+                continue
+            point, url = rescore_upload(archive, output, args.create_pr)
+            if args.output_dir:
+                (output / key / f"{key}.json").write_text(json.dumps(point, indent=2, allow_nan=False))
+            if url:
+                logger.info("%s %s", key, url)
+        except Exception as exc:
+            failures += 1
+            logger.error("%s withheld: %s", key, exc)
+    return failures
+
+
 def main() -> None:
     args = parse_args()
 
@@ -1602,6 +1627,14 @@ def main() -> None:
         print("ERROR: PROTEOBENCH_DATA_DIR environment variable is not set.")
         print("Set it to the directory containing hash folders with zip archives.")
         sys.exit(1)
+
+    if not args.module or args.module in APB_MODULES:
+        setup_logging(args.log_file, verbose=args.verbose)
+        if rescore_archives(args, Path(data_dir)):
+            sys.exit(1)
+        return
+    if args.module not in MODULE_ID_REGISTRY:
+        sys.exit(f"Unknown module: {args.module}")
 
     token = os.environ.get("GITHUB_TOKEN", "")
     if not token:

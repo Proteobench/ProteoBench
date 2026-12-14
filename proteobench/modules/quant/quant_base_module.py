@@ -11,18 +11,20 @@ import os
 import uuid
 import zipfile
 from datetime import datetime
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, Dict, List, Optional
 
 import pandas as pd
+from apb_proteobench.api import ProteoBenchAnalysisResult
 from pandas import DataFrame
 
 from proteobench.datapoint.quant_datapoint import (
-    QuantDatapointHYE,
     filter_df_numquant_epsilon,
     filter_df_numquant_nr_feature,
 )
 from proteobench.exceptions import DatasetAlreadyExistsOnServerError
+from proteobench.github.apb import destination, targets, integration_token
 from proteobench.github.gh import GithubProteobotRepo
 from proteobench.io.params import ProteoBenchParameters, normalize_dataframe_columns
 from proteobench.io.params.alphadia import extract_params as extract_params_alphadia
@@ -49,11 +51,11 @@ from proteobench.io.params.spectronaut import (
     read_spectronaut_settings as extract_params_spectronaut,
 )
 from proteobench.io.params.wombat import extract_params as extract_params_wombat
-from proteobench.io.parsing.parse_ion import load_input_file
-from proteobench.io.parsing.parse_settings import ParseSettingsBuilder
+from proteobench.io.parsing.apb_settings import QUANT_MODULES
+from proteobench.modules.quant.apb_workflow import quant_parameters
+from proteobench.modules.quant.benchmarking import run_benchmarking
 from proteobench.plotting.plot_generator_base import PlotGeneratorBase
 from proteobench.plotting.plot_generator_lfq_HYE import LFQHYEPlotGenerator
-from proteobench.score.quantscoresHYE import QuantScoresHYE
 
 
 class QuantModule:
@@ -135,6 +137,11 @@ class QuantModule:
         self.t_dir = TemporaryDirectory().name
         print(f"Cloning GitHub repo to temporary directory: {self.t_dir}")
         self.t_dir_pr = TemporaryDirectory().name
+        if module_id in QUANT_MODULES and targets():
+            target = destination(module_id)
+            proteobot_repo_name = proteobench_repo_name = target["repository"]
+            token = integration_token()
+            branch = branch or target["base"]
         self.github_repo = GithubProteobotRepo(
             token,
             proteobot_repo_name=proteobot_repo_name,
@@ -287,7 +294,8 @@ class QuantModule:
         default_cutoff_min_feature: int = 3,
         input_file_secondary: str = None,
         max_nr_observed: int = None,
-    ) -> tuple[DataFrame, DataFrame, DataFrame]:
+        parameter_files: tuple[Path, ...] = (),
+    ) -> tuple[DataFrame, DataFrame, ProteoBenchAnalysisResult]:
         """
         Main workflow of the module. Used to benchmark workflow results.
 
@@ -306,37 +314,29 @@ class QuantModule:
         input_file_secondary : str, optional
             Path to a secondary input file (used for some formats like AlphaDIA).
         max_nr_observed : int, optional
-            Maximum number of quantification depth levels to calculate metrics for. Defaults to None (uses 6).
+            Expected number of cutoffs, determined by the module design.
+        parameter_files : tuple of Path, optional
+            Original search parameter files, when available at scoring time.
 
         Returns
         -------
-        tuple[DataFrame, DataFrame, DataFrame]
-            A tuple containing the intermediate data structure, all data points, and the input DataFrame.
+        tuple[DataFrame, DataFrame, ProteoBenchAnalysisResult]
+            Wide diagnostic table, updated datapoints and scored APB result.
         """
-        # Parse user config
-        input_df = load_input_file(input_file, input_format, input_file_secondary)
-        parse_settings = ParseSettingsBuilder(
-            parse_settings_dir=self.parse_settings_dir, module_id=self.module_id
-        ).build_parser(input_format)
-        standard_format, replicate_to_raw = parse_settings.convert_to_standard_format(
-            input_df
-        )  # Get quantification data
-        quant_score = QuantScoresHYE(
-            self.precursor_column_name, parse_settings.species_expected_ratio(), parse_settings.species_dict()
-        )
-        intermediate_metric_structure = quant_score.generate_intermediate(standard_format, replicate_to_raw)
-
-        current_datapoint = QuantDatapointHYE.generate_datapoint(
-            intermediate_metric_structure,
-            input_format,
-            user_input,
+        return run_benchmarking(
+            input_file=input_file,
+            input_format=input_format,
+            user_input=user_input,
+            all_datapoints=all_datapoints,
+            parse_settings_dir=self.parse_settings_dir,
+            module_id=self.module_id,
+            precursor_column_name=self.precursor_column_name,
             default_cutoff_min_feature=default_cutoff_min_feature,
+            add_datapoint_func=self.add_current_data_point,
+            input_file_secondary=input_file_secondary,
             max_nr_observed=max_nr_observed,
+            parameter_files=parameter_files,
         )
-
-        all_datapoints = self.add_current_data_point(current_datapoint, all_datapoints=all_datapoints)
-
-        return intermediate_metric_structure, all_datapoints, input_df
 
     def check_new_unique_hash(self, datapoints: pd.DataFrame) -> bool:
         """
@@ -402,6 +402,8 @@ class QuantModule:
         str
             The URL of the created pull request.
         """
+        if self.module_id in QUANT_MODULES:
+            raise ValueError("APB submission requires original uploads. Use make_submission.")
         repo = self.github_repo.clone_repo_pr()
 
         current_datapoint = temporary_datapoints.iloc[-1]
@@ -605,6 +607,8 @@ class QuantModule:
         ProteoBenchParameters
             The parameters for the module.
         """
+        if self.module_id in QUANT_MODULES:
+            return quant_parameters(input_file, input_format, self.module_id, json_file)
         params = self.EXTRACT_PARAMS_DICT[input_format](
             *input_file,
             json_file=json_file,

@@ -2,6 +2,7 @@ import os
 
 import pandas as pd
 import pytest
+from apb_proteobench.api import ProteoBenchAnalysisResult
 
 from proteobench.exceptions import DatapointGenerationError, DatasetAlreadyExistsOnServerError
 from proteobench.io.parsing.parse_ion import load_input_file
@@ -10,6 +11,8 @@ from proteobench.modules.quant.quant_lfq_ion_DDA_QExactive import (
     DDAQuantIonModuleQExactive,
 )
 from proteobench.score.quantscoresHYE import QuantScoresHYE
+
+pytestmark = pytest.mark.usefixtures("quant_fasta_dir")
 
 TESTDATA_DIR = os.path.join(os.path.dirname(__file__), "data/quant/quant_lfq_ion_DDA_QExactive")
 TESTDATA_FILES = {
@@ -141,7 +144,7 @@ class TestDDAQuantIonModule:
         )
         assert isinstance(intermediate_df, pd.DataFrame)
         assert isinstance(all_datapoints, pd.DataFrame)
-        assert isinstance(input_df, pd.DataFrame)
+        assert isinstance(input_df, ProteoBenchAnalysisResult)
 
     def test_results_column_in_new_data_point_contains_correct_number_of_entries(self):
         _, all_datapoints, _ = DDAQuantIonModuleQExactive("").benchmarking(

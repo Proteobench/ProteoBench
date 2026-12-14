@@ -6,7 +6,6 @@ import plotly.graph_objects as go
 
 from proteobench.plotting.plot_constants import QUANT_SOFTWARE_COLORS, QUANT_SOFTWARE_MARKERS
 from proteobench.plotting.plot_generator_base import PlotGeneratorBase
-from proteobench.score.entrapmentscores import EntrapmentScores
 
 
 class EntrapmentPlotGenerator(PlotGeneratorBase):
@@ -40,9 +39,7 @@ class EntrapmentPlotGenerator(PlotGeneratorBase):
 
         # Generate QQ plot — use pre-computed curve if provided, otherwise derive it
         # from the intermediate DataFrame (e.g. for public datasets loaded from storage).
-        plots["qq"] = self._plot_qq_plot(
-            performance_data, fdp_curve=kwargs.get("fdp_curve"), mapping_file=kwargs.get("mapping_file")
-        )
+        plots["qq"] = self._plot_qq_plot(performance_data, fdp_curve=kwargs.get("fdp_curve"))
 
         return plots
 
@@ -201,9 +198,7 @@ class EntrapmentPlotGenerator(PlotGeneratorBase):
             produces the "inconclusive" verdict in the main plot.
             """
 
-    def _plot_qq_plot(
-        self, performance_data: pd.DataFrame, fdp_curve: dict = None, mapping_file: str = None
-    ) -> go.Figure:
+    def _plot_qq_plot(self, performance_data: pd.DataFrame, fdp_curve: dict = None) -> go.Figure:
         """
         Plot estimated FDP bounds (lower bound, combined, paired) against Q-value threshold.
 
@@ -216,47 +211,15 @@ class EntrapmentPlotGenerator(PlotGeneratorBase):
         Parameters
         ----------
         performance_data : pd.DataFrame
-            Intermediate DataFrame produced by ``EntrapmentScores.generate_intermediate``.
-            Must contain at least ``Q-Value``, ``Peptide``, and
-            ``Target or Entrapment`` columns.
+            Nine-column table for the selected dataset.
         fdp_curve : dict, optional
-            Pre-computed FDP curve from ``EntrapmentScores.calculate_fdp_at_fdr_thresholds``.
-            When provided the intermediate DataFrame is not re-processed. Pass this
-            from the already-computed datapoint to avoid redundant computation.
-        mapping_file : str, optional
-            Path or URL to the entrapment peptide mapping file. Required when
-            ``fdp_curve`` is not provided.
+            Selected FDP curve already calculated from the original submission.
 
         Returns
         -------
         go.Figure
             Plotly figure with the estimated FDP calibration curve.
         """
-        if fdp_curve is None:
-            try:
-                entrapment_scores = EntrapmentScores(mapping_file=mapping_file)
-                performance_data = entrapment_scores.validate_entrapment_coverage(performance_data)
-                fdp_curve = entrapment_scores.calculate_fdp_at_fdr_thresholds(performance_data)
-            except Exception as exc:
-                fig = go.Figure()
-                fig.update_layout(
-                    xaxis_title="Q-value threshold",
-                    yaxis_title="Estimated FDP",
-                    template="plotly_white",
-                    height=500,
-                    annotations=[
-                        dict(
-                            text=f"Could not compute FDP curve: {exc}",
-                            x=0.5,
-                            y=0.5,
-                            xref="paper",
-                            yref="paper",
-                            showarrow=False,
-                        )
-                    ],
-                )
-                return fig
-
         if not fdp_curve:
             fig = go.Figure()
             fig.update_layout(
@@ -264,7 +227,7 @@ class EntrapmentPlotGenerator(PlotGeneratorBase):
                 height=500,
                 annotations=[
                     dict(
-                        text="No FDP curve data — intermediate DataFrame may be empty.",
+                        text="No FDP curve available. Rescore the original upload to generate it.",
                         x=0.5,
                         y=0.5,
                         xref="paper",

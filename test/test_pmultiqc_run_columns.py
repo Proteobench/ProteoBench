@@ -108,3 +108,58 @@ def test_pmultiqc_report_builds_for_plasma_like_data(tag, tmp_path):
     )
     assert ret.returncode == 0, ret.stderr
     assert (tmp_path / "multiqc_report.html").exists()
+
+
+@pytest.mark.parametrize(
+    "design",
+    [
+        "dda_qexactive",
+        "dda_astral",
+        "dia_aif",
+        "dia_astral",
+        "dia_diapasef",
+        "dia_singlecell",
+        "dia_zenotof",
+        "dia_plasma",
+        "dia_astral_lowinput",
+        "dia_timstof_lowinput",
+    ],
+)
+def test_apb_run_columns(tag, quant_fasta_dir, tmp_path, design):
+    """Feed the actual APB wide table to the same helper used for public CSVs."""
+    from apb_proteobench.api import load_packaged_module
+
+    from proteobench.io.parsing.apb_settings import QUANT_MODULES
+    from proteobench.modules.quant.apb_workflow import analyze_quant_upload, quant_datapoint
+
+    module_id = next(key for key, name in QUANT_MODULES.items() if name == design)
+    samples = load_packaged_module(design).settings.samples
+    runs = [sample.raw_file for sample in samples]
+    custom = pd.DataFrame(
+        {
+            "Sequence": ["GVFRRDTHK", "GVIFYESHGK", "LLNVINTQETALNDLK"],
+            "Proteins": ["sp|P10001|AAA_HUMAN", "tr|P10002|BBB_YEAST", "sp|P10005|EEE_ECOLI"],
+            "Charge": [2, 2, 3],
+        }
+    )
+    custom["Modified sequence"] = custom["Sequence"]
+    for i, run in enumerate(runs):
+        custom[run] = [100 + i, 200 + i, 300 + i]
+    if design == "dia_singlecell":
+        custom = custom.iloc[:2]
+    source = tmp_path / "custom.tsv"
+    custom.to_csv(source, sep="\t", index=False)
+    result = analyze_quant_upload(source, module_id, "Custom")
+    (layer,) = result.layers.values()
+    wide = layer.analysis.diagnostics.legacy
+    expected_species = {"HUMAN", "YEAST"} if design == "dia_singlecell" else {"HUMAN", "YEAST", "ECOLI"}
+    assert set(wide.species) == expected_species
+    depth = 12 if design in {"dia_plasma", "dia_astral_lowinput", "dia_timstof_lowinput"} else 6
+    assert len(runs) == depth
+    tagged = tag(wide)
+    assert all((run in tagged if "_Condition_" in run else f"abundance_{run}" in tagged) for run in runs)
+    point = quant_datapoint(result, "Custom", {}, 6)
+    assert set(point.results) == {str(i) for i in range(1, depth + 1)}
+    assert point.nr_feature == point.results["6"]["nr_feature"]
+    if design == "dia_plasma":
+        assert point.nr_quantified_spike_ins == point.results["6"]["nr_quantified_changed"]

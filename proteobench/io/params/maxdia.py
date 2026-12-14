@@ -35,6 +35,8 @@ def extract_params(
     parameters = extract_params_mq(fname, json_file=json_file)
 
     # Read the MaxDIA parameter file and build a pandas Series from the records
+    if hasattr(fname, "seek"):
+        fname.seek(0)  # The MaxQuant parser consumed the uploaded stream.
     series = build_Series_from_records(read_file(fname)).reset_index()
 
     # Extract and set peptide length parameters

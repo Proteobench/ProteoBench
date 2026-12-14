@@ -2,8 +2,7 @@
 Suggest which submissions would be most useful next for a ProteoBench module.
 
 The rules only look at ``software_name``, ``software_version``, the parameter columns
-(any key from ``proteobench/io/params/json``) and the module's supported-tools list
-(``parse_settings_files.toml``), so they work for any module, quant, de novo or future.
+(any key from ``proteobench/io/params/json``) and the module's upload menu, so they work for any module, quant, de novo or future.
 Suggestions name a tool, a parameter and a direction, never an exact value.
 """
 
@@ -16,8 +15,8 @@ import re
 from collections import Counter
 
 import pandas as pd
-import toml
 
+from proteobench.io.parsing.apb_settings import upload_formats
 from proteobench.recommend.stats import (
     MIN_SPEARMAN_OBS,
     compute_spearman,
@@ -26,9 +25,6 @@ from proteobench.recommend.stats import (
     parse_version_key,
 )
 
-_PARSE_SETTINGS_FILES = (
-    pathlib.Path(__file__).parent.parent / "io" / "parsing" / "io_parse_settings" / "parse_settings_files.toml"
-)
 _VARIABLES_DIR = pathlib.Path(__file__).parent.parent.parent / "webinterface" / "pages" / "pages_variables"
 _PARAMS_JSON_DIR = pathlib.Path(__file__).parent.parent / "io" / "params" / "json"
 
@@ -91,22 +87,9 @@ _UPPER_BOUND = {"ident_fdr_psm": 1, "ident_fdr_peptide": 1, "ident_fdr_protein":
 WEIGHTS = {"missing_tool": 3, "new_release": 3, "thin_tool": 2, "new_version": 2, "vary_parameter": 1}
 
 
-@functools.cache
-def _parse_settings_files() -> dict:
-    """
-    Load ``parse_settings_files.toml`` once.
-
-    Returns
-    -------
-    dict
-        Module id to ``{tool: parse settings file}``.
-    """
-    return toml.load(_PARSE_SETTINGS_FILES)
-
-
 def supported_tools(module_id: str) -> list:
     """
-    Return the tools a module accepts, from ``parse_settings_files.toml`` (without ``Custom``).
+    Return the advertised upload formats excluding ``Custom``.
 
     Parameters
     ----------
@@ -118,8 +101,7 @@ def supported_tools(module_id: str) -> list:
     list
         Software names.
     """
-    section = _parse_settings_files().get(module_id, {})
-    return [t for t in section if t != "Custom"]
+    return [tool for tool in upload_formats(module_id) if tool != "Custom"]
 
 
 @functools.cache

@@ -148,7 +148,6 @@ and submit them for public review.
 | Tool | Input file | Parameter file |
 |---|---|---|
 | AlphaDIA | `precursors.parquet/.tsv (v2+) or precursor.matrix.tsv + precursors.tsv (v1)` | `log_alphadia.txt` |
-| MuMDIA | `precursors.tsv` | `experiment_manifest.json` |
 | Custom | `custom_input.tsv` | — |
 | DIA-NN | `report.tsv or report.parquet` | `report.log.txt` |
 | FragPipe (DIA-NN quant) | `report.tsv or report.parquet` | `fragpipe.workflow` |

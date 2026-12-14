@@ -8,14 +8,13 @@ dataset, and by exercising the submission backend:
   filter/recompute/plot pipeline survives at the boundary thresholds.
 * Tab 2 software selector: change the selected tool and confirm the page
   re-runs cleanly with the new selection.
-* Submission: call the pull-request path (``clone_pr``) with GitHub I/O mocked
-  and confirm a PR is created. The Tab 6 submission *form* is gated behind a
-  metadata file upload, and ``st.file_uploader`` cannot be driven by AppTest, so
-  the submission logic is tested directly rather than through the UI.
+* Submission: drive the full MaxQuant and Custom flow with local storage and
+  mock only GitHub publication.
 
 The whole module is skipped when the streamlit web stack is not installed.
 """
 
+import json
 import os
 import sys
 from pathlib import Path
@@ -34,6 +33,8 @@ from webinterface_apptest_utils import EMPTY_DATAPOINTS, mocked_backend, new_app
 from proteobench.github.gh import GithubProteobotRepo  # noqa: E402
 from proteobench.io.params import ProteoBenchParameters  # noqa: E402
 from proteobench.modules.quant.quant_lfq_ion_DDA_QExactive import DDAQuantIonModuleQExactive  # noqa: E402
+
+pytestmark = pytest.mark.usefixtures("quant_fasta_dir")
 
 QEXACTIVE_PAGE = "pages/2_Quant_LFQ_DDA_ion_QExactive.py"
 TESTDATA_DIR = os.path.join(os.path.dirname(__file__), "data/quant/quant_lfq_ion_DDA_QExactive")
@@ -167,57 +168,36 @@ def test_tab2_software_selector_changes_selection(benchmarked_datapoints, monkey
         assert app_test.selectbox(key="software_tool_selector").value == target
 
 
-def test_submission_creates_pull_request(benchmarked_datapoints, tmp_path):
-    """clone_pr opens a pull request for a benchmarked datapoint (GitHub I/O mocked)."""
-    create_pr = mock.Mock(return_value=4242)
-    remote_git = "github.com/Proteobot/Results_quant_ion_DDA.git"
-
-    with (
-        mock.patch.object(GithubProteobotRepo, "clone_repo", lambda self: None),
-        mock.patch.object(GithubProteobotRepo, "clone_repo_pr", lambda self: None),
-        mock.patch.object(GithubProteobotRepo, "read_results_json_repo", lambda self: EMPTY_DATAPOINTS.copy()),
-        mock.patch.object(GithubProteobotRepo, "create_branch", lambda self, branch_name: None),
-        mock.patch.object(GithubProteobotRepo, "commit", lambda self, name, message: None),
-        mock.patch.object(GithubProteobotRepo, "create_pull_request", create_pr),
-    ):
+def test_precomputed_points_cannot_bypass_archive(benchmarked_datapoints):
+    """Only the workflow with original inputs may publish an APB point."""
+    with mocked_backend():
         module = DDAQuantIonModuleQExactive("")
-        module.t_dir_pr = str(tmp_path)  # clone_pr writes the datapoint JSON here
-
-        url = module.clone_pr(
-            benchmarked_datapoints.copy(),
-            ProteoBenchParameters(),
-            remote_git=remote_git,
-            submission_comments="integration test",
-            submission_source="local",
-        )
-
-    assert create_pr.called, "create_pull_request was not called"
-    assert create_pr.call_args.kwargs.get("submission_source") == "local"
-    assert url == "https://github.com/Proteobot/Results_quant_ion_DDA/pull/4242"
-
-    # The datapoint JSON must have been written to the PR working directory.
-    written = list(tmp_path.glob("*.json"))
-    assert len(written) == 1, f"expected one datapoint JSON, found {written}"
+        with pytest.raises(ValueError, match="original uploads"):
+            module.clone_pr(benchmarked_datapoints.copy(), ProteoBenchParameters(), remote_git="")
 
 
-def test_tab2_file_upload_runs_benchmarking(monkeypatch):
+@pytest.mark.parametrize(
+    "tool,filename", [("MaxQuant", "MaxQuant_evidence_sample.txt"), ("Custom", "CustomFormat_DDA_quant_ions_test.txt")]
+)
+def test_tab2_file_upload_runs_benchmarking(monkeypatch, tool, filename):
     """Upload a result file through the real file_uploader and run the Tab 2 benchmarking flow.
 
     Exercises the full upload path: file_uploader -> temp-file write -> parse ->
     ionmodule.benchmarking -> submitted datapoint, ending in the success message.
     streamlit>=1.58's AppTest supports driving st.file_uploader directly.
     """
-    content = Path(MAXQUANT_FILE).read_bytes()
+    source = Path(TESTDATA_DIR) / filename
+    content = source.read_bytes()
     with mocked_backend():
         app_test = new_app(QEXACTIVE_PAGE, monkeypatch)
         app_test.run()
 
         # The software selector is outside the form; set it before submitting.
-        app_test.selectbox(key="software_tool_selector").set_value("MaxQuant").run()
+        app_test.selectbox(key="software_tool_selector").set_value(tool).run()
         assert not app_test.exception
 
         # Upload the result file to the main uploader and submit the form.
-        app_test.file_uploader[0].upload("MaxQuant_evidence_sample.txt", content)
+        app_test.file_uploader[0].upload(filename, content)
         submit = next(b for b in app_test.button if b.label == "Parse and bench")
         submit.click().run()
 
@@ -226,8 +206,22 @@ def test_tab2_file_upload_runs_benchmarking(monkeypatch):
         "submitted successfully" in str(info.value) for info in app_test.info
     ), f"expected success message; infos seen: {[info.value for info in app_test.info]}"
 
+    with mocked_backend():
+        module = DDAQuantIonModuleQExactive("")
+        param_files = (Path(MAXQUANT_PARAMS_FILE),) if tool == "MaxQuant" else ()
+        wide, points, result = module.benchmarking(source, tool, {}, pd.DataFrame(), parameter_files=param_files)
+    if param_files:
+        assert points.iloc[-1].ident_fdr_psm == 0.01
+    ui_point = app_test.session_state["all_datapoints_submitted"].iloc[-1]
+    assert set(ui_point.results) == set("123456")
+    assert ui_point.results == points.iloc[-1].results
+    assert (
+        ui_point.results == json.loads(next(iter(result.layers.values())).analysis.scores.model_dump_json())["results"]
+    )
+    pd.testing.assert_frame_equal(app_test.session_state["result_perf"], wide)
 
-def test_tab6_full_submission_via_ui(monkeypatch):
+
+def test_tab6_full_submission_via_ui(monkeypatch, apb_store):
     """Drive the complete submission UI: benchmark -> metadata upload -> confirm -> submit.
 
     Exercises Tab 2 (result upload + benchmark) followed by Tab 6 (parameter-file
@@ -240,13 +234,10 @@ def test_tab6_full_submission_via_ui(monkeypatch):
     """
     res_content = Path(MAXQUANT_FILE).read_bytes()
     params_content = Path(MAXQUANT_PARAMS_FILE).read_bytes()
-    clone_pr = mock.Mock(return_value="https://github.com/Proteobot/Results_quant_ion_DDA/pull/777")
-    empty_report = mock.Mock(summary=lambda: "")
+    clone_pr = mock.Mock(return_value="https://github.com/example/test-quant/pull/777")
 
     extra = [
-        mock.patch.object(DDAQuantIonModuleQExactive, "clone_pr", clone_pr),
-        mock.patch("pages.base_pages.tabs.tab6_submit_results.run_submission_validation", lambda **k: empty_report),
-        mock.patch("pages.base_pages.tabs.tab6_submit_results.render_validation_report", lambda report: None),
+        mock.patch("proteobench.modules.apb_submission.publish_point", clone_pr),
     ]
     with mocked_backend(extra_patches=extra):
         app_test = new_app(QEXACTIVE_PAGE, monkeypatch)
@@ -272,9 +263,9 @@ def test_tab6_full_submission_via_ui(monkeypatch):
         next(b for b in app_test.button if "really want to upload" in b.label).click().run()
 
     assert not app_test.exception, f"submission raised: {[e.message for e in app_test.exception]}"
-    assert clone_pr.called, "clone_pr (pull-request creation) was not called"
-    submitted_df = clone_pr.call_args.args[0]
-    assert (submitted_df["old_new"] == "new").any(), "submitted frame has no newly benchmarked datapoint"
+    assert clone_pr.called, [err.value for err in app_test.error]
+    assert not clone_pr.call_args.args[0]["submitter_id"]
+    assert list(apb_store.glob("*/*.zip"))
 
 
 def test_suggestions_page_opens_the_linked_module(monkeypatch):
@@ -290,7 +281,7 @@ def test_suggestions_page_opens_the_linked_module(monkeypatch):
         assert not any(e.proto.expanded for e in module_sections[1:])
 
 
-def test_tab6_submission_stamps_signed_in_submitter(monkeypatch):
+def test_tab6_submission_stamps_signed_in_submitter(monkeypatch, apb_store):
     """A signed-in user's identity ends up on the submitted datapoint row.
 
     Regression test: the datapoint row is created back in Tab 2 at upload time
@@ -304,14 +295,11 @@ def test_tab6_submission_stamps_signed_in_submitter(monkeypatch):
     """
     res_content = Path(MAXQUANT_FILE).read_bytes()
     params_content = Path(MAXQUANT_PARAMS_FILE).read_bytes()
-    clone_pr = mock.Mock(return_value="https://github.com/Proteobot/Results_quant_ion_DDA/pull/778")
-    empty_report = mock.Mock(summary=lambda: "")
+    clone_pr = mock.Mock(return_value="https://github.com/example/test-quant/pull/778")
     signed_in_user = {"provider": "github", "id": "rodvrees", "name": "Robbin Bouwmeester", "avatar_url": None}
 
     extra = [
-        mock.patch.object(DDAQuantIonModuleQExactive, "clone_pr", clone_pr),
-        mock.patch("pages.base_pages.tabs.tab6_submit_results.run_submission_validation", lambda **k: empty_report),
-        mock.patch("pages.base_pages.tabs.tab6_submit_results.render_validation_report", lambda report: None),
+        mock.patch("proteobench.modules.apb_submission.publish_point", clone_pr),
         mock.patch("pages.base_pages.utils.auth.get_current_user", lambda: signed_in_user),
     ]
     with mocked_backend(extra_patches=extra):
@@ -334,9 +322,41 @@ def test_tab6_submission_stamps_signed_in_submitter(monkeypatch):
         next(b for b in app_test.button if "really want to upload" in b.label).click().run()
 
     assert not app_test.exception, f"submission raised: {[e.message for e in app_test.exception]}"
-    assert clone_pr.called, "clone_pr (pull-request creation) was not called"
-    submitted_df = clone_pr.call_args.args[0]
-    new_row = submitted_df[submitted_df["old_new"] == "new"].iloc[-1]
+    assert clone_pr.called, [err.value for err in app_test.error]
+    new_row = clone_pr.call_args.args[0]
+    assert "Robbin Bouwmeester (github: rodvrees)" in new_row["submission_comments"]
     assert new_row["submitter_id"] == "rodvrees"
     assert new_row["submitter_name"] == "Robbin Bouwmeester"
     assert new_row["submitter_provider"] == "github"
+
+
+@pytest.mark.parametrize("page", [QEXACTIVE_PAGE, "pages/12_Entrapment_DIA_ion_Astral.py"])
+def test_parameterless_custom_submission(monkeypatch, apb_store, page, tmp_path):
+    """Custom results reach the confirmation and publication steps without parameters."""
+    if page == QEXACTIVE_PAGE:
+        source = Path(TESTDATA_DIR) / "CustomFormat_DDA_quant_ions_test.txt"
+    else:
+        from proteobench.modules.quant.apb_workflow import module_fasta
+        from proteobench.io.parsing.apb_settings import ENTRAPMENT_MODULE
+
+        module_fasta(ENTRAPMENT_MODULE).write_text(
+            ">sp|AAAAR_target|AAAAR_target\nAAAAR\n>sp|AAGAR_p_target|AAGAR_p_target\nAAGAR\n"
+        )
+        source = tmp_path / "custom.tsv"
+        source.write_text("Peptide\tSequence\tCharge\tQ-Value\nAAAAR\tAAAAR\t2\t0.001\nAAGAR\tAAGAR\t2\t0.002\n")
+    publish = mock.Mock(return_value="https://github.com/example/test-custom/pull/1")
+    with mocked_backend(extra_patches=[mock.patch("proteobench.modules.apb_submission.publish_point", publish)]):
+        app = new_app(page, monkeypatch)
+        app.run()
+        app.selectbox(key="software_tool_selector").set_value("Custom").run()
+        app.file_uploader[0].upload(source.name, source.read_bytes())
+        next(b for b in app.button if b.label == "Parse and bench").click().run()
+        assert not app.exception, [err.message for err in app.exception]
+        confirm = next((c for c in app.checkbox if "confirm that the metadata is correct" in c.label), None)
+        assert confirm is not None, [err.value for err in app.error]
+        confirm.set_value(True).run()
+        next(b for b in app.button if "really want to upload" in b.label).click().run()
+        assert not app.exception, [err.message for err in app.exception]
+        assert publish.call_count == 1, [err.value for err in app.error]
+        if page != QEXACTIVE_PAGE:
+            assert "submitter_id" not in publish.call_args.args[0]

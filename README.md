@@ -49,21 +49,43 @@ New here? Follow [your first submission](https://proteobench.readthedocs.io/en/l
 
 ## Use it locally
 
-The benchmarking pipeline is available as a Python package:
+This integration branch requires Python 3.13 and Git. Install from the checkout to use the [pinned APB revisions](pyproject.toml).
+
+Set `PROTEOBENCH_FASTA_DIR` to an absolute directory containing the unpacked ProteoBench references. Quantification uses `ProteoBenchFASTA_MixedSpecies_HYE.fasta` and the archived two-species low-input design uses `ProteoBenchFASTA_DDAQuantification_noecoli.fasta`.
 
 ```bash
-pip install proteobench
-```
-
-To run the web app on your own machine, from a clone of this repository:
-
-```bash
-pip install -e '.[web]'
+python -m pip install -e '.[web]'
+export PROTEOBENCH_FASTA_DIR=/absolute/path/to/fasta
 cd webinterface && streamlit run Home.py
 ```
 
 See [Using ProteoBench locally](https://proteobench.readthedocs.io/en/latest/contributing/local-usage/)
 for a step-by-step walkthrough.
+
+## APB integration testing
+
+Astral entrapment uses `ProteoBenchFASTA_Entrapment_Human_with_contaminants_entrapment_pep.fasta` in the same reference directory. Custom quantification and entrapment uploads need no parameter files. For vendor uploads, supply `param_file` as a single path or an ordered list. Both the web form and `make_submission` score the originals, validate the result, verify the archive and open a results PR.
+
+Set `PROTEOBENCH_DATA_DIR` to dedicated writable storage, `PROTEOBENCH_APB_TOKEN` to a token limited to the test repositories and `PROTEOBENCH_APB_TARGETS` to a JSON file outside the checkout. Each enabled module needs a distinct test repository with a default branch matching `base`. A single-module test configuration looks like this.
+
+```json
+{
+  "quant_lfq_DDA_ion_QExactive": {
+    "repository": "example/test-qexactive",
+    "base": "main",
+    "datasets": "https://test.example.org/datasets"
+  }
+}
+```
+
+Each hash directory contains one ZIP with the ordered originals, submission metadata, intermediate CSV, scored H5AD and sidecar. Preserve the ZIP. After a datapoint format change, use `python resubmit_datapoints.py --dry-run` to list retained submissions and `python resubmit_datapoints.py --create-pr` to reparse, rescore and propose replacements. Use `--module`, `--hash` or `--software` to select a subset. Missing imports or metadata cause a per-submission failure. Previous datapoint JSON files are never used for APB scoring. Select legacy de novo explicitly with `--module denovo_DDA_HCD`.
+
+Build the [integration image](docker/Dockerfile.apb) in CI from a pushed Git commit. Use the same full commit for the build argument and the Git context. Record the image digest, revision label and verified APB revision manifest before deploying. Provide references, storage and credentials separately at runtime.
+
+```bash
+docker buildx build --load -f docker/Dockerfile.apb --build-arg REVISION="$REVISION" \
+  -t "proteobench-apb:$REVISION" "https://github.com/Proteobench/ProteoBench.git#$REVISION"
+```
 
 ## Contributing
 

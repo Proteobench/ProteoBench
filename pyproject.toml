@@ -15,9 +15,14 @@ classifiers = [
 ]
 
 keywords = ['proteomics', 'peptides', 'retention time', 'mass spectrometry']
-requires-python = ">=3.11"
+requires-python = ">=3.13"
 dynamic = ["version"]
 dependencies = [
+  # Replace these integration pins with releases before publishing to PyPI.
+  "apb2 @ git+https://github.com/anndata-omics-bridge/apb2.git@27b45b5c13636a741d1ce58c3ba0cf24c7ac545a",
+  "apb-catalog @ git+https://github.com/anndata-omics-bridge/apb-catalog.git@6cb0bb8385dd2e02f3cd85bdc70352b0742da335",
+  "apb-fasta @ git+https://github.com/anndata-omics-bridge/apb-fasta.git@149a01478d50cce31b452ba67152fdb84662455d",
+  "apb-proteobench @ git+https://github.com/anndata-omics-bridge/apb-proteobench.git@caf41b444e23ca31a6093ef152ad49193693fb2b",
   "pandas[excel]",
   "openpyxl",
   "numpy>1.24.4",
@@ -89,6 +94,10 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 include = ["proteobench*"]
 
+# Source archives and Docker builds do not include a Git checkout.
+[tool.setuptools.package-data]
+proteobench = ["**/*.json", "**/*.toml", "**/*.csv", "**/*.md"]
+
 [tool.isort]
 profile = "black"
 
@@ -112,3 +121,7 @@ checks = [
 exclude = [
 '^test/.*',
 ]
+
+[tool.uv]
+# The pinned APB repositories use editable sibling paths in their own workspaces.
+no-sources = true

@@ -1,0 +1,25 @@
+# Build with the pushed Git commit as the Docker context. No workstation files.
+FROM ghcr.io/astral-sh/uv:0.12.17-python3.13-trixie-slim
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /opt/proteobench
+COPY pyproject.toml README.md LICENSE ./
+COPY proteobench ./proteobench
+ARG REVISION
+LABEL org.opencontainers.image.revision=$REVISION \
+      org.opencontainers.image.source=https://github.com/Proteobench/ProteoBench
+RUN --mount=type=cache,target=/root/.cache/uv \
+    test "${#REVISION}" -eq 40 && \
+    SETUPTOOLS_SCM_PRETEND_VERSION_FOR_PROTEOBENCH="0.0.dev0+g${REVISION}" \
+    uv pip install --system --no-sources '.[web]' pytest && uv pip check --system
+COPY docker/verify_apb.py ./docker/
+RUN python docker/verify_apb.py "$REVISION" > /opt/apb-revisions.json
+COPY webinterface ./webinterface
+COPY docs/_static/img ./docs/_static/img
+COPY test ./test
+COPY resubmit_datapoints.py ./
+ENV HOME=/tmp PYTHONDONTWRITEBYTECODE=1 PROTEOBENCH_DATA_DIR=/data/submissions PROTEOBENCH_FASTA_DIR=/data/fasta
+WORKDIR /opt/proteobench/webinterface
+USER 10001:10001
+EXPOSE 8501
+CMD ["streamlit", "run", "Home.py", "--server.headless=true", "--server.address=0.0.0.0"]

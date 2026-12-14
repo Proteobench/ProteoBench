@@ -34,7 +34,7 @@ def targets() -> dict:
         url = urlsplit(entry["datasets"])
         if (
             module not in {*QUANT_MODULES, ENTRAPMENT_MODULE}
-            or owner.lower() in {"proteobench", "proteobot"}
+            or owner.lower() != "proteobench-testing"
             or not re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9_.-]+", repo)
             or "test" not in re.split(r"[-_.]", name.lower())
             or repo.lower() in seen

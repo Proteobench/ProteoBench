@@ -1,0 +1,76 @@
+name: APB Docker image
+run-name: APB ARM64 ${{ github.sha }}
+
+on:
+  push:
+    branches: [feat/apb2-integration]
+  pull_request:
+    branches: [integration/1193-1011, main]
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/proteobench/proteobench-apb:sha-${{ github.sha }}
+
+jobs:
+  check-pr:
+    if: github.event_name == 'pull_request' && github.head_ref == 'feat/apb2-integration'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 35
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &build
+        name: Build the checked-out revision
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          docker buildx build --platform linux/arm64 --load --provenance=false \
+            --file docker/Dockerfile.apb --build-arg REVISION="$GITHUB_SHA" --tag "$IMAGE" .
+      - &verify
+        name: Verify image and installed APB revisions
+        run: |
+          id=$(docker image inspect --format '{{.Id}}' "$IMAGE")
+          test "$(docker image inspect --format '{{.Architecture}}' "$id")" = arm64
+          test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$id")" = "$GITHUB_SHA"
+          manifest=$(docker run --rm --network none --read-only "$id" cat /opt/apb-revisions.json)
+          echo "$manifest" | jq -e --arg sha "$GITHUB_SHA" '.proteobench == $sha'
+          echo "Image ID: $id"
+          echo "$manifest"
+          printf 'Image ID `%s`\n\n```json\n%s\n```\n' "$id" "$manifest" >> "$GITHUB_STEP_SUMMARY"
+          echo "IMAGE_ID=$id" >> "$GITHUB_ENV"
+      - &test
+        name: Exercise scoring, submission and Streamlit offline
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --tmpfs /tmp:rw,size=2g,mode=1777 --tmpfs /data/submissions:rw,size=1g,uid=10001,gid=10001 \
+            --workdir /opt/proteobench "$IMAGE_ID" python -m pytest -p no:cacheprovider -q --tb=short \
+            test/test_apb_quant_workflow.py test/test_apb_entrapment.py test/test_apb_submission.py \
+            test/test_module_entrapment_ion_DIA_Astral.py test/test_make_submission.py \
+            test/test_pmultiqc_run_columns.py test/test_webinterface_interaction.py test/test_webinterface_smoke.py
+
+  publish-branch:
+    if: github.event_name == 'push' && github.repository == 'Proteobench/ProteoBench'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - *checkout
+      - *build
+      - *verify
+      - *test
+      - name: Publish the tested image and record its registry digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(docker image inspect --format '{{.Id}}' "$IMAGE")" = "$IMAGE_ID"
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE"
+          ref=$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE")
+          [[ "$ref" =~ ^ghcr\.io/proteobench/proteobench-apb@sha256:[0-9a-f]{64}$ ]]
+          echo "$ref"
+          printf '\nPull by digest `%s`\n' "$ref" >> "$GITHUB_STEP_SUMMARY"

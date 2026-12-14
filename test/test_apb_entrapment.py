@@ -50,7 +50,7 @@ def test_anonymous_custom_entrapment_and_charge_pairing(apb_store, entrapment, m
     assert list(result.scores) == ["layers.q_value"]
     assert len(points) == 1 and points.iloc[0].paired_FDP == 1
     assert points.iloc[0].fdp_curve[0.001]["paired_FDP"] == 0.5
-    publish = Mock(return_value="https://github.com/example/test-entrapment/pull/1")
+    publish = Mock(return_value="https://github.com/proteobench-testing/test-entrapment/pull/1")
     monkeypatch.setattr(workflow, "publish_point", publish)
     make_submission(
         [dict(input_type="Custom", input_file=entrapment, submitter_id="private")], module_name=type(module).__name__

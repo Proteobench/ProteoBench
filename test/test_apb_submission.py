@@ -32,7 +32,7 @@ UPLOAD = dict(
     submitter_provider="github",
 )
 CUSTOM = dict(input_type="Custom", input_file=DDA / "CustomFormat_DDA_quant_ions_test.txt")
-URL = f"https://github.com/example/test-{MODULE}/pull/12"
+URL = f"https://github.com/proteobench-testing/test-{MODULE}/pull/12"
 
 
 @pytest.fixture
@@ -161,7 +161,7 @@ def test_real_publisher_confirms_url_and_recovers_pending_pr(apb_store, monkeypa
     repo = client.get_repo.return_value
     repo.full_name = target["repository"]
     repo.default_branch = "main"
-    repo.owner.login = "example"
+    repo.owner.login = "proteobench-testing"
     repo.get_branch.side_effect = [
         Mock(commit=Mock(sha="base")),
         UnknownObjectException(404, {}, {}),
@@ -192,8 +192,18 @@ def test_real_publisher_confirms_url_and_recovers_pending_pr(apb_store, monkeypa
     assert json.loads(repo.create_file.call_args.args[2]) == point
 
 
-@pytest.mark.parametrize("repo", ["Proteobot/test-apb", "Proteobench/test-apb", "example/production"])
-def test_reject_production_targets(apb_store, monkeypatch, repo):
+@pytest.mark.parametrize(
+    "repo",
+    [
+        "Proteobot/test-apb",
+        "Proteobench/test-apb",
+        "anndata-omics-bridge/test-apb",
+        "other/test-apb",
+        "proteobench-testing/production",
+        "proteobench-testing/test-apb/other",
+    ],
+)
+def test_reject_unsafe_targets(apb_store, monkeypatch, repo):
     path = apb_store.parent / "targets.json"
     path.write_text(json.dumps({MODULE: dict(repository=repo, base="main", datasets="https://example.org/")}))
     with pytest.raises(ValueError, match="Unsafe"):

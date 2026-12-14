@@ -50,7 +50,7 @@ def apb_store(monkeypatch, tmp_path, quant_fasta_dir):
         json.dumps(
             {
                 module: {
-                    "repository": f"example/test-{module}",
+                    "repository": f"proteobench-testing/test-{module}",
                     "base": "main",
                     "datasets": "https://test.example.org/data",
                 }

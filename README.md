@@ -66,12 +66,12 @@ for a step-by-step walkthrough.
 
 Astral entrapment uses `ProteoBenchFASTA_Entrapment_Human_with_contaminants_entrapment_pep.fasta` in the same reference directory. Custom quantification and entrapment uploads need no parameter files. For vendor uploads, supply `param_file` as a single path or an ordered list. Both the web form and `make_submission` score the originals, validate the result, verify the archive and open a results PR.
 
-Set `PROTEOBENCH_DATA_DIR` to dedicated writable storage, `PROTEOBENCH_APB_TOKEN` to a token limited to the test repositories and `PROTEOBENCH_APB_TARGETS` to a JSON file outside the checkout. Each enabled module needs a distinct test repository with a default branch matching `base`. A single-module test configuration looks like this.
+Set `PROTEOBENCH_DATA_DIR` to dedicated writable storage, `PROTEOBENCH_APB_TOKEN` to a token limited to the test repositories and `PROTEOBENCH_APB_TARGETS` to a JSON file outside the checkout. Each enabled module needs a separate private `test-*` repository in `proteobench-testing` with a default branch matching `base`. GitHub holds the scored JSON points. The original imports stay on persistent storage. A single-module test configuration looks like this.
 
 ```json
 {
   "quant_lfq_DDA_ion_QExactive": {
-    "repository": "example/test-qexactive",
+    "repository": "proteobench-testing/test-results-quant-ion-dda",
     "base": "main",
     "datasets": "https://test.example.org/datasets"
   }
@@ -80,12 +80,9 @@ Set `PROTEOBENCH_DATA_DIR` to dedicated writable storage, `PROTEOBENCH_APB_TOKEN
 
 Each hash directory contains one ZIP with the ordered originals, submission metadata, intermediate CSV, scored H5AD and sidecar. Preserve the ZIP. After a datapoint format change, use `python resubmit_datapoints.py --dry-run` to list retained submissions and `python resubmit_datapoints.py --create-pr` to reparse, rescore and propose replacements. Use `--module`, `--hash` or `--software` to select a subset. Missing imports or metadata cause a per-submission failure. Previous datapoint JSON files are never used for APB scoring. Select legacy de novo explicitly with `--module denovo_DDA_HCD`.
 
-Build the [integration image](docker/Dockerfile.apb) in CI from a pushed Git commit. Use the same full commit for the build argument and the Git context. Record the image digest, revision label and verified APB revision manifest before deploying. Provide references, storage and credentials separately at runtime.
+The [APB image workflow](.github/workflows/apb-image.yml) builds the [ARM64 image](docker/Dockerfile.apb) on GitHub. PRs from `feat/apb2-integration` test the merge commit with read-only access. Pushes to that branch publish the tested image as `ghcr.io/proteobench/proteobench-apb:sha-<full-commit>`. Each run records the verified source revisions and image ID. A successful push also records the registry digest.
 
-```bash
-docker buildx build --load -f docker/Dockerfile.apb --build-arg REVISION="$REVISION" \
-  -t "proteobench-apb:$REVISION" "https://github.com/Proteobench/ProteoBench.git#$REVISION"
-```
+On host 39, pull by the recorded digest and verify the image ID, revision label and [installed revisions](docker/verify_apb.py) before starting the container. Supply references, persistent storage and credentials separately at runtime.
 
 ## Contributing
 

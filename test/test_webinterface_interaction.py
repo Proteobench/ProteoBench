@@ -234,7 +234,7 @@ def test_tab6_full_submission_via_ui(monkeypatch, apb_store):
     """
     res_content = Path(MAXQUANT_FILE).read_bytes()
     params_content = Path(MAXQUANT_PARAMS_FILE).read_bytes()
-    clone_pr = mock.Mock(return_value="https://github.com/example/test-quant/pull/777")
+    clone_pr = mock.Mock(return_value="https://github.com/proteobench-testing/test-quant/pull/777")
 
     extra = [
         mock.patch("proteobench.modules.apb_submission.publish_point", clone_pr),
@@ -295,7 +295,7 @@ def test_tab6_submission_stamps_signed_in_submitter(monkeypatch, apb_store):
     """
     res_content = Path(MAXQUANT_FILE).read_bytes()
     params_content = Path(MAXQUANT_PARAMS_FILE).read_bytes()
-    clone_pr = mock.Mock(return_value="https://github.com/example/test-quant/pull/778")
+    clone_pr = mock.Mock(return_value="https://github.com/proteobench-testing/test-quant/pull/778")
     signed_in_user = {"provider": "github", "id": "rodvrees", "name": "Robbin Bouwmeester", "avatar_url": None}
 
     extra = [
@@ -344,7 +344,7 @@ def test_parameterless_custom_submission(monkeypatch, apb_store, page, tmp_path)
         )
         source = tmp_path / "custom.tsv"
         source.write_text("Peptide\tSequence\tCharge\tQ-Value\nAAAAR\tAAAAR\t2\t0.001\nAAGAR\tAAGAR\t2\t0.002\n")
-    publish = mock.Mock(return_value="https://github.com/example/test-custom/pull/1")
+    publish = mock.Mock(return_value="https://github.com/proteobench-testing/test-custom/pull/1")
     with mocked_backend(extra_patches=[mock.patch("proteobench.modules.apb_submission.publish_point", publish)]):
         app = new_app(page, monkeypatch)
         app.run()

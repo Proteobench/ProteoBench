@@ -847,6 +847,13 @@ def _load_metamorpheus(input_csv: str) -> pd.DataFrame:
         The loaded dataframe.
     """
     input_data_frame = pd.read_csv(input_csv, low_memory=False, sep="\t")
+    # FlashLFQ writes the literal "UNDEFINED" when a peptide has no protein group in the
+    # final (protein-FDR filtered) list. Such rows cannot be assigned to a species.
+    has_protein = input_data_frame["Protein Group"].notna() & (input_data_frame["Protein Group"] != "UNDEFINED")
+    input_data_frame = input_data_frame[has_protein].copy()
+    # Mapped to "Reverse" for decoy filtering; default to target-only if the column is absent.
+    if "Decoy Peptide" not in input_data_frame.columns:
+        input_data_frame["Decoy Peptide"] = False
     mapper_path = os.path.join(os.path.dirname(__file__), "io_parse_settings/mapper.csv")
     mapper_df = pd.read_csv(mapper_path).set_index("gene_name")
     mapper = mapper_df["description"].to_dict()

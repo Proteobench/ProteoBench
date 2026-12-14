@@ -148,6 +148,7 @@ and submit them for public review.
 | Tool | Input file | Parameter file |
 |---|---|---|
 | AlphaDIA | `precursors.parquet/.tsv (v2+) or precursor.matrix.tsv + precursors.tsv (v1)` | `log_alphadia.txt` |
+| MuMDIA | `precursors.tsv` | `experiment_manifest.json` |
 | Custom | `custom_input.tsv` | — |
 | DIA-NN | `report.tsv or report.parquet` | `report.log.txt` |
 | FragPipe (DIA-NN quant) | `report.tsv or report.parquet` | `fragpipe.workflow` |
@@ -200,6 +201,20 @@ are concatenated to form the protein groups.
 4. Use label-free quantification (LFQ) with Identification Directed Quantification (IDQ).
 5. Export a text report (`.txt`) with precursor-level quantification.
 6. Upload the settings `.txt` file for public submission.
+:::
+
+:::{dropdown} MuMDIA
+1. Search all runs of the module together, in one `mumdia run` with every file (or
+   `mumdia run-experiment`), so that the experiment-wide report tables are written.
+2. Upload `precursors.tsv` from the output folder for scoring. ProteoBench reads the
+   `recipe_<run>` columns, the quantity of MuMDIA's default quantification recipe (MuMDIA versions after 0.17.0;
+   it is absent from older tables). For a table without them it reads `normalised_<run>` (one factor per run), and
+   `quantity_<run>` when that is absent too.
+3. Upload `experiment_manifest.json` from the same folder for public submission. It holds the
+   engine version and the resolved configuration.
+4. A search on an imported spectral library does not digest a FASTA, so the enzyme, peptide
+   lengths, modifications and charge range of the library are not in the manifest: fill them in on
+   the submission form.
 :::
 
 :::{dropdown} Custom format

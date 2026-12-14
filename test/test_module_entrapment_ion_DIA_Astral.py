@@ -35,14 +35,16 @@ with open(os.path.join(PARSE_SETTINGS_DIR, "module_settings.toml"), "rb") as f:
 # the target/entrapment composition, and the pairing of entrapments to their real
 # target counterpart, are known exactly. See testfolder/aaaaah.ipynb for how it was
 # generated from a full DIA-NN report and the ProteoBench entrapment mapping file.
+# Pairing is per precursor: same peptide_pair_index (modification-specific) and same charge.
 N_TARGETS_UNPAIRED = 85  # targets with no identified entrapment counterpart
-N_ENTRAP_NO_PAIR = 5  # entrapments with no identified paired target
+N_ENTRAP_NO_PAIR = 5  # entrapments whose paired target peptide is not identified at all
+N_ENTRAP_OTHER_CHARGE = 1  # entrapments whose paired target is identified only at another charge
 N_ENTRAP_LOWER = 2  # entrapments whose paired target has a lower (better) score, i.e. the target wins
-N_ENTRAP_HIGHER = 3  # entrapments whose paired target has a higher (worse) score, i.e. the entrapment wins
-N_TARGETS_PAIRED = N_ENTRAP_LOWER + N_ENTRAP_HIGHER  # paired targets included alongside
+N_ENTRAP_HIGHER = 2  # entrapments whose paired target has a higher (worse) score, i.e. the entrapment wins
+N_TARGETS_PAIRED = N_ENTRAP_OTHER_CHARGE + N_ENTRAP_LOWER + N_ENTRAP_HIGHER  # paired targets included alongside
 
 NR_TARGETS = N_TARGETS_UNPAIRED + N_TARGETS_PAIRED
-NR_ENTRAPMENTS = N_ENTRAP_NO_PAIR + N_ENTRAP_LOWER + N_ENTRAP_HIGHER
+NR_ENTRAPMENTS = N_ENTRAP_NO_PAIR + N_ENTRAP_OTHER_CHARGE + N_ENTRAP_LOWER + N_ENTRAP_HIGHER
 
 
 def _build_intermediate() -> pd.DataFrame:
@@ -91,23 +93,49 @@ class TestEntrapmentFDPCalculation:
 
         # Independent re-derivation of the paired FDP (Wen et al. 2025, eq. 2), written
         # separately from EntrapmentScores._paired_fdp_from_merged so this is a genuine
-        # correctness check rather than calling the same implementation twice.
-        entraps = self.intermediate[self.intermediate["Target or Entrapment"] == "entrapment"]
-        targets = self.intermediate[self.intermediate["Target or Entrapment"] == "target"]
-        entraps_best = entraps.groupby("peptide_pair_index")["Score"].max()
-        targets_best = targets.groupby("peptide_pair_index")["Score"].max()
-        merged = entraps_best.to_frame("Score_entrap").join(targets_best.rename("Score_target"), how="left")
+        # correctness check rather than calling the same implementation twice. Like
+        # FDRBench's precursor mode, each entrapment precursor is looked up against the
+        # target precursor with the same pair index and the same charge.
+        target_rank = {
+            (row.peptide_pair_index, row.Charge): row.Score
+            for row in self.intermediate[self.intermediate["Target or Entrapment"] == "target"].itertuples()
+        }
+        nr_e_s_t = 0
+        nr_e_t_s = 0
+        for row in self.intermediate[self.intermediate["Target or Entrapment"] == "entrapment"].itertuples():
+            partner_rank = target_rank.get((row.peptide_pair_index, row.Charge))
+            if partner_rank is None:
+                nr_e_s_t += 1
+            elif row.Score < partner_rank:
+                # Lower rank is better: the entrapment out-competed its paired target.
+                nr_e_t_s += 1
 
-        nr_e_s_t = int(merged["Score_target"].isna().sum())
-        paired = merged.dropna(subset=["Score_target"])
-        # Score_entrap < Score_target: the entrapment has a better (lower-rank) score
-        # than its paired target, i.e. the entrapment out-competed the target.
-        nr_e_t_s = int((paired["Score_entrap"] < paired["Score_target"]).sum())
-
-        # These two counts are guaranteed by how the fixture was constructed.
-        assert nr_e_s_t == N_ENTRAP_NO_PAIR
+        # These two counts are guaranteed by how the fixture was constructed. The
+        # entrapment whose target is identified only at another charge has no paired
+        # precursor, so it counts towards nr_e_s_t, not nr_e_t_s.
+        assert nr_e_s_t == N_ENTRAP_NO_PAIR + N_ENTRAP_OTHER_CHARGE
         assert nr_e_t_s == N_ENTRAP_HIGHER
 
         expected = (NR_ENTRAPMENTS + nr_e_s_t + 2 * nr_e_t_s) / (NR_TARGETS + NR_ENTRAPMENTS)
         assert paired_fdp == pytest.approx(expected)
-        assert paired_fdp == pytest.approx(0.21)
+        assert paired_fdp == pytest.approx(0.20)
+
+
+class TestPairedFDPPrecursorPairing:
+    """Small synthetic cases for the precursor-level pairing in the paired FDP."""
+
+    @staticmethod
+    def _frame(rows):
+        return pd.DataFrame(rows, columns=["Target or Entrapment", "Score", "peptide_pair_index", "Charge"])
+
+    def test_target_at_other_charge_is_not_a_partner(self):
+        # Target identified only at z=2, entrapment only at z=3: the entrapment has no
+        # identified paired precursor. (1 entrapment + 1 unpaired) / 2 precursors.
+        df = self._frame([("target", 1, 1, 2), ("entrapment", 2, 1, 3)])
+        assert EntrapmentScores._paired_fdp_from_merged(df) == pytest.approx(1.0)
+
+    def test_each_charge_state_is_paired_separately(self):
+        # z=2: entrapment (rank 1) beats its target (rank 3); z=3: entrapment (rank 4)
+        # has no target. (2 entrapments + 1 unpaired + 2 * 1 entrapment win) / 3 precursors.
+        df = self._frame([("entrapment", 1, 1, 2), ("target", 3, 1, 2), ("entrapment", 4, 1, 3)])
+        assert EntrapmentScores._paired_fdp_from_merged(df) == pytest.approx(5 / 3)

@@ -19,8 +19,13 @@ tab the working tab picks it up on its next interaction. This requires
 cookies enabled the sign-in cannot propagate back to the working tab.
 """
 
+import base64
+import hashlib
 import logging
-from urllib.parse import urlencode
+import re
+import secrets
+import time
+from urllib.parse import urlencode, urlsplit
 
 import requests
 import streamlit as st
@@ -29,7 +34,6 @@ logger = logging.getLogger(__name__)
 
 # Session state key for the authenticated user
 _AUTH_USER_KEY = "auth_user"
-_COOKIE_RESTORED_KEY = "auth_cookie_restored"
 # Set by sign_out() so the cookie deletion happens on the next run (see sign_out).
 _PENDING_SIGNOUT_KEY = "auth_pending_signout"
 # Set by handle_oauth_callback() on a successful sign-in. Marks this browser tab as
@@ -62,20 +66,50 @@ _ORCID_TOKEN_URL = "https://orcid.org/oauth/token"
 
 
 def is_auth_configured() -> bool:
-    """Check whether any OAuth provider is configured in secrets."""
+    """
+    Check whether any OAuth provider is configured in secrets.
+
+    Returns
+    -------
+    bool
+        Whether any provider is available.
+    """
     return _is_github_configured() or _is_orcid_configured()
 
 
 def _is_github_configured() -> bool:
+    """
+    Check the GitHub provider configuration.
+
+    Returns
+    -------
+    bool
+        Whether a GitHub client ID is present.
+    """
     return "auth" in st.secrets and "github" in st.secrets["auth"] and "client_id" in st.secrets["auth"]["github"]
 
 
 def _is_orcid_configured() -> bool:
+    """
+    Check the ORCID provider configuration.
+
+    Returns
+    -------
+    bool
+        Whether an ORCID client ID is present.
+    """
     return "auth" in st.secrets and "orcid" in st.secrets["auth"] and "client_id" in st.secrets["auth"]["orcid"]
 
 
 def _is_cookie_enabled() -> bool:
-    """Check if cookie-based session persistence is enabled."""
+    """
+    Check if cookie-based session persistence is enabled.
+
+    Returns
+    -------
+    bool
+        Whether persistence is enabled and a signing key is available.
+    """
     try:
         return bool(st.secrets["auth"].get("use_cookies", False)) and bool(st.secrets["auth"].get("cookie_secret", ""))
     except (KeyError, FileNotFoundError):
@@ -88,52 +122,112 @@ def _is_cookie_enabled() -> bool:
 
 
 def _get_cookie_secret() -> str:
+    """
+    Read the key used to sign and verify the identity cookie.
+
+    Returns
+    -------
+    str
+        The configured signing key.
+    """
     return st.secrets["auth"]["cookie_secret"]
 
 
+def _cookie_options() -> dict:
+    """
+    Keep preview cookies on the app's own path on a shared portal.
+
+    Returns
+    -------
+    dict
+        Cookie path and secure flag for the current deployment.
+    """
+    redirect = urlsplit(_get_redirect_uri())
+    return {"path": redirect.path or "/", "secure": redirect.scheme == "https"}
+
+
 def _save_user_cookie(user: dict) -> None:
-    """Save user info to a signed JWT cookie."""
+    """
+    Save user info to a signed JWT cookie.
+
+    Parameters
+    ----------
+    user : dict
+        Authenticated submitter profile.
+    """
     if not _is_cookie_enabled():
         return
     try:
         import jwt
         from extra_streamlit_components import CookieManager
 
-        token = jwt.encode(user, _get_cookie_secret(), algorithm="HS256")
+        lifetime = _COOKIE_MAX_AGE_DAYS * 86400
+        token = jwt.encode({**user, "exp": int(time.time()) + lifetime}, _get_cookie_secret(), algorithm="HS256")
         # Distinct component key per operation: save, restore and delete may all
         # run within a single script rerun (e.g. restore + save on the OAuth
         # callback), and reusing one key would raise a Streamlit duplicate-key error.
         manager = CookieManager(key="pb_cookie_save")
-        manager.set(_COOKIE_NAME, token, max_age=_COOKIE_MAX_AGE_DAYS * 86400)
+        manager.set(_COOKIE_NAME, token, max_age=lifetime, **_cookie_options())
     except Exception as e:
         logger.debug(f"Could not save auth cookie: {e}")
 
 
-def _restore_user_from_cookie() -> None:
-    """Restore user session from cookie if available.
+# The iframe-based CookieManager caches its initial read. Watch just our
+# identity cookie so an already-open upload tab sees the callback tab's write.
+_watch_identity = st.components.v2.component(
+    "pb_identity",
+    js="""
+    export default function({data, setStateValue}) {
+        const prefix = data.name + "=";
+        let previous = data.previous;
+        const check = () => {
+            const cookie = document.cookie.split("; ").find(item => item.startsWith(prefix));
+            const token = cookie ? cookie.slice(prefix.length) : "";
+            if (token !== previous) {
+                previous = token;
+                setStateValue("token", token);
+            }
+        };
+        check();
+        const timer = setInterval(check, 2000);
+        return () => clearInterval(timer);
+    }
+    """,
+)
 
-    Runs on every rerun while the user is not signed in (not just once per
-    session). This is what lets a tab the user is working in pick up a sign-in
-    that completed in a separate browser tab: the other tab writes the shared
-    browser cookie, and this tab reads it back on its next interaction without
-    ever having navigated away (so its session state is preserved).
+
+def _restore_user_from_cookie(key_suffix: str) -> None:
+    """
+    Observe identity changes without rerunning uploads or result plots.
+
+    Parameters
+    ----------
+    key_suffix : str
+        Unique suffix for this tab’s component keys.
     """
     if not _is_cookie_enabled():
         return
-    if get_current_user() is not None:
+
+    import jwt
+
+    key = f"pb_cookie_restore{key_suffix}"
+    previous = st.session_state.get(key, {}).get("token", "")
+    current = _watch_identity(key=key, data={"name": _COOKIE_NAME, "previous": previous}, on_token_change=None)
+    token = current.get("token")
+    if token is None:
         return
-
+    before = get_current_user()
     try:
-        import jwt
-        from extra_streamlit_components import CookieManager
-
-        manager = CookieManager(key="pb_cookie_restore")
-        token = manager.get(_COOKIE_NAME)
-        if token:
-            user = jwt.decode(token, _get_cookie_secret(), algorithms=["HS256"])
-            st.session_state[_AUTH_USER_KEY] = user
-    except Exception as e:
-        logger.debug(f"Could not restore auth cookie: {e}")
+        user = jwt.decode(token, _get_cookie_secret(), algorithms=["HS256"])
+    except jwt.InvalidTokenError:
+        st.session_state.pop(_AUTH_USER_KEY, None)
+        st.session_state.pop(_OAUTH_JUST_COMPLETED_KEY, None)
+    else:
+        user.pop("exp", None)
+        st.session_state[_AUTH_USER_KEY] = user
+    # Home has sign-in banners outside the fragment. Only refresh that page.
+    if key_suffix == "_home" and before != get_current_user():
+        st.rerun()
 
 
 def _delete_user_cookie() -> None:
@@ -144,7 +238,8 @@ def _delete_user_cookie() -> None:
         from extra_streamlit_components import CookieManager
 
         manager = CookieManager(key="pb_cookie_delete")
-        manager.delete(_COOKIE_NAME)
+        # CookieManager.delete always targets "/", even for a subpath deployment.
+        manager.set(_COOKIE_NAME, "", max_age=0, key="pb_expire_auth", **_cookie_options())
     except Exception as e:
         logger.debug(f"Could not delete auth cookie: {e}")
 
@@ -155,7 +250,8 @@ def _delete_user_cookie() -> None:
 
 
 def get_current_user() -> dict | None:
-    """Return the current authenticated user info, or None if not signed in.
+    """
+    Return the current authenticated user info, or None if not signed in.
 
     Returns
     -------
@@ -166,7 +262,8 @@ def get_current_user() -> dict | None:
 
 
 def sign_out() -> None:
-    """Clear the in-session identity and request cookie deletion on the next run.
+    """
+    Clear the in-session identity and request cookie deletion on the next run.
 
     The cookie is not deleted inline. Deleting it renders a ``CookieManager``
     component that must reach the browser, but the sign-out button triggers an
@@ -176,7 +273,7 @@ def sign_out() -> None:
     is read back (see ``_process_pending_signout``).
     """
     st.session_state.pop(_AUTH_USER_KEY, None)
-    st.session_state.pop(_COOKIE_RESTORED_KEY, None)
+    st.session_state.pop(_OAUTH_JUST_COMPLETED_KEY, None)
     if _is_cookie_enabled():
         st.session_state[_PENDING_SIGNOUT_KEY] = True
     else:
@@ -184,7 +281,8 @@ def sign_out() -> None:
 
 
 def _process_pending_signout() -> bool:
-    """Delete the auth cookie if a sign-out was requested on the previous run.
+    """
+    Delete the auth cookie if a sign-out was requested on the previous run.
 
     Returns
     -------
@@ -200,15 +298,18 @@ def _process_pending_signout() -> bool:
 
 
 def _get_redirect_uri() -> str:
-    """Return the OAuth redirect URI.
-
-    Derived from the current app URL (base URL only). Must match the
-    callback URL registered with the OAuth provider.
     """
-    from urllib.parse import urlparse
+    Return Home including the deployment prefix, omitting the current module.
 
-    parsed = urlparse(st.context.url)
-    return f"{parsed.scheme}://{parsed.netloc}"
+    Returns
+    -------
+    str
+        The callback URI used for both authorization and token exchange.
+    """
+    parsed = urlsplit(st.context.url or "")
+    prefix = st.get_option("server.baseUrlPath").strip("/")
+    origin = f"{parsed.scheme}://{parsed.netloc}"
+    return f"{origin}/{prefix}/" if prefix else origin
 
 
 # ---------------------------------------------------------------------------
@@ -216,19 +317,62 @@ def _get_redirect_uri() -> str:
 # ---------------------------------------------------------------------------
 
 
-def _github_auth_url() -> str:
-    """Build the GitHub OAuth authorization URL."""
+def _github_auth_url(key_suffix: str) -> str:
+    """
+    Bind this sign-in to the browser across the two Streamlit tabs.
+
+    Parameters
+    ----------
+    key_suffix : str
+        Unique suffix for this tab’s component keys.
+
+    Returns
+    -------
+    str
+        The authorization URL with the browser’s state and PKCE challenge.
+    """
+    from extra_streamlit_components import CookieManager
+
+    key = f"pb_github_flow{key_suffix}"
+    flow = st.session_state.get(key)
+    if not flow or time.monotonic() >= flow[2]:
+        state = secrets.token_urlsafe(32)
+        verifier = secrets.token_urlsafe(32)
+        st.session_state[key] = (state, verifier, time.monotonic() + 600)
+    else:
+        state, verifier, _ = flow
+    # The callback runs in a new session. A cookie per random state lets
+    # independent tabs complete different sign-ins without sharing a verifier.
+    CookieManager(key=f"{key}_manager").set(
+        f"pb_oauth_{state}", verifier, key=f"{key}_set", max_age=600, same_site="lax", **_cookie_options()
+    )
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
     params = {
         "client_id": st.secrets["auth"]["github"]["client_id"],
         "redirect_uri": _get_redirect_uri(),
-        "scope": "read:user",
-        "state": "github",
+        "state": state,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
     }
     return f"{_GITHUB_AUTHORIZE_URL}?{urlencode(params)}"
 
 
-def _exchange_github_code(code: str) -> dict | None:
-    """Exchange GitHub authorization code for user profile."""
+def _exchange_github_code(code: str, verifier: str) -> dict | None:
+    """
+    Exchange GitHub authorization code for user profile.
+
+    Parameters
+    ----------
+    code : str
+        Single-use authorization code from the provider.
+    verifier : str
+        PKCE verifier from the originating browser.
+
+    Returns
+    -------
+    dict or None
+        The authenticated GitHub profile or None on failure.
+    """
     try:
         resp = requests.post(
             _GITHUB_TOKEN_URL,
@@ -236,6 +380,7 @@ def _exchange_github_code(code: str) -> dict | None:
                 "client_id": st.secrets["auth"]["github"]["client_id"],
                 "client_secret": st.secrets["auth"]["github"]["client_secret"],
                 "code": code,
+                "code_verifier": verifier,
                 "redirect_uri": _get_redirect_uri(),
             },
             headers={"Accept": "application/json"},
@@ -267,8 +412,7 @@ def _exchange_github_code(code: str) -> dict | None:
             "avatar_url": user_data.get("avatar_url"),
         }
     except requests.HTTPError as e:
-        body = e.response.text[:500] if e.response is not None else ""
-        logger.error("GitHub OAuth HTTP error: %s | body=%s", e, body)
+        logger.error("GitHub OAuth HTTP error: %s", e)
         return None
     except Exception as e:
         logger.error(f"GitHub OAuth error: {e}")
@@ -281,7 +425,14 @@ def _exchange_github_code(code: str) -> dict | None:
 
 
 def _orcid_auth_url() -> str:
-    """Build the ORCID OAuth authorization URL."""
+    """
+    Build the ORCID OAuth authorization URL.
+
+    Returns
+    -------
+    str
+        The ORCID authorization URL.
+    """
     params = {
         "client_id": st.secrets["auth"]["orcid"]["client_id"],
         "response_type": "code",
@@ -293,7 +444,19 @@ def _orcid_auth_url() -> str:
 
 
 def _exchange_orcid_code(code: str) -> dict | None:
-    """Exchange ORCID authorization code for user profile."""
+    """
+    Exchange ORCID authorization code for user profile.
+
+    Parameters
+    ----------
+    code : str
+        Single-use authorization code from the provider.
+
+    Returns
+    -------
+    dict or None
+        The ORCID profile or None on failure.
+    """
     try:
         resp = requests.post(
             _ORCID_TOKEN_URL,
@@ -341,7 +504,8 @@ def _exchange_orcid_code(code: str) -> dict | None:
 
 
 def handle_oauth_callback() -> None:
-    """Check for OAuth callback parameters and complete sign-in if present.
+    """
+    Check for OAuth callback parameters and complete sign-in if present.
 
     An OAuth authorization code is single-use: exchanging it twice makes the
     provider reject the second attempt (GitHub: ``bad_verification_code``).
@@ -364,25 +528,35 @@ def handle_oauth_callback() -> None:
         return
 
     if not code or not state:
+        st.query_params.clear()
+        st.error("Incomplete sign-in. Please start again.")
         return
 
     if code in _HANDLED_CODES:
         logger.info("OAuth callback: authorization code already handled; not re-exchanging")
         st.query_params.clear()
         return
+    if state == "orcid" and _is_orcid_configured():
+        verifier = None
+    elif _is_github_configured() and re.fullmatch(r"[A-Za-z0-9_-]{43}", state):
+        verifier = st.context.cookies.get(f"pb_oauth_{state}")
+        if not verifier:
+            st.query_params.clear()
+            st.error("Sign-in expired or cookies are blocked. Try again in the same browser.")
+            return
+    else:
+        st.query_params.clear()
+        st.error("Invalid sign-in request. Please start again.")
+        return
+
     _HANDLED_CODES.add(code)
     # Bound the set: authorization codes are short-lived, so a hard cap is enough.
     if len(_HANDLED_CODES) > 256:
         _HANDLED_CODES.clear()
         _HANDLED_CODES.add(code)
 
-    user = None
-    if state == "github" and _is_github_configured():
-        user = _exchange_github_code(code)
-    elif state == "orcid" and _is_orcid_configured():
-        user = _exchange_orcid_code(code)
-    else:
-        logger.warning("OAuth callback: unhandled or unconfigured state=%r", state)
+    user = _exchange_github_code(code, verifier) if verifier else _exchange_orcid_code(code)
+    st.query_params.clear()
 
     if user:
         logger.info("OAuth sign-in succeeded: provider=%s id=%s", user.get("provider"), user.get("id"))
@@ -393,18 +567,16 @@ def handle_oauth_callback() -> None:
         # the CookieManager "set" delta before it reaches the browser, so the cookie
         # would never be written and cross-tab sign-in would silently fail. The
         # caller renders the signed-in badge on this same run (user is now set), the
-        # cookie flushes to the browser at the end of the run, and the leftover URL
-        # query params are cleared on the next run by the early-return branch above.
+        # cookie flushes to the browser at the end of the run.
     else:
-        logger.warning("OAuth sign-in failed: token/profile exchange returned no user (state=%r)", state)
+        st.error("Sign-in failed. Please start again.")
 
 
 # ---------------------------------------------------------------------------
 # UI rendering
 # ---------------------------------------------------------------------------
 
-# The CookieManager component (rendered by _restore_user_from_cookie while not
-# signed in) hides its own 0-height iframe via a sibling markdown block that
+# The CookieManager component hides its own 0-height iframe via a sibling markdown block that
 # contains nothing but a <style> tag. That sibling block still occupies normal
 # block flow (and the default gap between stacked elements) inside the sign-in
 # widget's own vertical stack, which visibly pushes the "Sign in" button down
@@ -418,16 +590,25 @@ _HIDE_STYLE_ONLY_MARKDOWN_CSS = (
 
 
 def _fix_signin_widget_alignment() -> None:
+    """Align the sign-in popover with the other header controls."""
     st.markdown(_HIDE_STYLE_ONLY_MARKDOWN_CSS, unsafe_allow_html=True)
 
 
 def _render_user_badge(user: dict, key_suffix: str = "") -> None:
-    """Render the signed-in user popover.
+    """
+    Render the signed-in user popover.
 
     No outer layout of its own -- the caller places it (e.g. inside a
     horizontal button row alongside other header buttons). ``key_suffix`` must
     be unique per call site within a single script run (e.g. per tab), since
     module-page headers render this once per tab.
+
+    Parameters
+    ----------
+    user : dict
+        Authenticated submitter profile.
+    key_suffix : str
+        Unique suffix for this tab’s component keys.
     """
     initials = "".join(w[0].upper() for w in user["name"].split() if w)[:2] or "?"
     popover_label = f":material/person: {initials}"
@@ -452,12 +633,25 @@ def _render_user_badge(user: dict, key_suffix: str = "") -> None:
 
 
 def _signin_link(label: str, url: str) -> str:
-    """Return HTML for a sign-in link styled as a button that opens in a new tab.
+    """
+    Return HTML for a sign-in link styled as a button that opens in a new tab.
 
     ``st.link_button`` navigates the current tab, which would tear down the
     Streamlit session (and any in-progress work) of the page the user is on.
     A plain anchor with ``target="_blank"`` runs the OAuth redirect in a new
     tab instead, leaving the working tab untouched.
+
+    Parameters
+    ----------
+    label : str
+        Button text.
+    url : str
+        Provider authorization URL.
+
+    Returns
+    -------
+    str
+        The anchor element for the provider.
     """
     return (
         f'<a href="{url}" target="_blank" rel="noopener noreferrer" '
@@ -484,7 +678,8 @@ _SIGNIN_BUTTON_CSS = """
 
 
 def _render_signin_popover(key_suffix: str = "") -> None:
-    """Render a sign-in popover.
+    """
+    Render a sign-in popover.
 
     No outer layout of its own -- the caller places it (e.g. inside a
     horizontal button row alongside other header buttons). Available on every
@@ -493,12 +688,20 @@ def _render_signin_popover(key_suffix: str = "") -> None:
     shared auth cookie on the working tab's next interaction. ``key_suffix``
     must be unique per call site within a single script run (e.g. per tab),
     since module-page headers render this once per tab.
+
+    Parameters
+    ----------
+    key_suffix : str
+        Unique suffix for this tab’s component keys.
     """
     st.markdown(_SIGNIN_BUTTON_CSS, unsafe_allow_html=True)
-    with st.popover("Sign in", key=f"auth_signin_popover{key_suffix}"):
+    with st.popover("Sign in", key=f"auth_signin_popover{key_suffix}", on_change="rerun") as popover:
+        if not popover.open:
+            st.session_state.pop(f"pb_github_flow{key_suffix}", None)
+            return
         links = []
         if _is_github_configured():
-            links.append(_signin_link("Sign in with GitHub", _github_auth_url()))
+            links.append(_signin_link("Sign in with GitHub", _github_auth_url(key_suffix)))
         if _is_orcid_configured():
             links.append(_signin_link("Sign in with ORCID", _orcid_auth_url()))
         st.markdown("".join(links), unsafe_allow_html=True)
@@ -509,7 +712,8 @@ def _render_signin_popover(key_suffix: str = "") -> None:
 
 
 def render_auth_status(key_suffix: str = "") -> None:
-    """Render the auth control inline in a module page's tab header.
+    """
+    Render the auth control inline in a module page's tab header.
 
     Call this inside the same horizontal button row as "Module documentation"
     / "Download input files" (see ``BaseStreamlitUI._render_tab_header``).
@@ -529,6 +733,11 @@ def render_auth_status(key_suffix: str = "") -> None:
     navigate. Being a fragment, its periodic reruns are scoped to just this
     small widget and never touch the rest of the page (uploaded files,
     computed results, ...).
+
+    Parameters
+    ----------
+    key_suffix : str
+        Unique suffix for this tab’s component keys.
     """
     if not is_auth_configured():
         return
@@ -539,8 +748,16 @@ def render_auth_status(key_suffix: str = "") -> None:
 
 @st.fragment(run_every="5s")
 def _render_auth_status_fragment(key_suffix: str) -> None:
+    """
+    Refresh the current module tab’s identity controls.
+
+    Parameters
+    ----------
+    key_suffix : str
+        Unique suffix for this tab’s component keys.
+    """
     if not _process_pending_signout():
-        _restore_user_from_cookie()
+        _restore_user_from_cookie(key_suffix)
 
     user = get_current_user()
     if user:
@@ -550,7 +767,8 @@ def _render_auth_status_fragment(key_suffix: str) -> None:
 
 
 def handle_oauth_callback_if_pending() -> None:
-    """Complete an in-flight OAuth callback (``?code=`` in the URL), if any.
+    """
+    Complete an in-flight OAuth callback (``?code=`` in the URL), if any.
 
     Must be called early in the Home page's script body -- BEFORE the hero
     section (which contains ``render_auth_home_widget`` and its
@@ -564,10 +782,14 @@ def handle_oauth_callback_if_pending() -> None:
         return
     if "code" in st.query_params:
         handle_oauth_callback()
+    elif "error" in st.query_params and "state" in st.query_params:
+        st.query_params.clear()
+        st.info("Sign-in was cancelled or declined.")
 
 
 def render_auth_home_widget() -> None:
-    """Render the Home page's sign-in / signed-in-user control.
+    """
+    Render the Home page's sign-in / signed-in-user control.
 
     Call this inside the hero CTA button row, alongside "Take a guided tour" /
     "Browse modules" / "Documentation" / "GitHub". Sets a flag for
@@ -590,9 +812,10 @@ def render_auth_home_widget() -> None:
 
 @st.fragment(run_every="5s")
 def _render_auth_home_fragment() -> None:
+    """Refresh the homepage sign-in controls."""
     if "code" not in st.query_params:
         if not _process_pending_signout():
-            _restore_user_from_cookie()
+            _restore_user_from_cookie("_home")
 
     user = get_current_user()
 
@@ -604,7 +827,8 @@ def _render_auth_home_fragment() -> None:
 
 
 def render_oauth_success_banner() -> None:
-    """Render a "you can close this tab" banner at the top of the Home page.
+    """
+    Render a "you can close this tab" banner at the top of the Home page.
 
     A sign-in click opens the identity provider in a new browser tab (so the tab
     the user was working in keeps its session), and that new tab lands back on
@@ -634,7 +858,8 @@ def render_oauth_success_banner() -> None:
 
 
 def render_signin_banner() -> None:
-    """Render the sign-in encouragement banner above the leaderboard.
+    """
+    Render the sign-in encouragement banner above the leaderboard.
 
     Call this right before the leaderboard section on the Home page.
     Only renders if the user is not signed in.
@@ -648,7 +873,7 @@ def render_signin_banner() -> None:
         '<span style="font-size:1.05rem;font-weight:600;">'
         "\U0001f3c6 Get recognized for your benchmark contributions!</span><br>"
         '<span style="font-size:0.85rem;color:#444;">'
-        "Sign in with your GitHub or ORCID account to have your name appear on the "
+        "Sign in to have your name appear on the "
         "leaderboard when you submit benchmark runs. It's optional, but helps "
         "the community identify contributors and allows maintainers to direct questions. "
         "Use the <b>Sign in</b> button above to get started."
@@ -658,16 +883,7 @@ def render_signin_banner() -> None:
 
 
 def render_upload_tab_signin_reminder() -> None:
-    """Show a reminder on the upload/submit tab for non-signed-in users.
-
-    Call this at the top of the upload tab (tab 2) in each module.
-
-    Note: this does not read the cookie itself. ``render_auth_status`` already
-    ran earlier in the same tab's render (via ``_render_tab_header``, before
-    the tab body) and performs that tab's cookie read. Reading the cookie
-    again here would render a second ``CookieManager`` with the same component
-    key in the same run and raise a duplicate-key error.
-    """
+    """Remind anonymous uploaders that they can identify their submissions."""
     if not is_auth_configured():
         return
 
@@ -675,7 +891,7 @@ def render_upload_tab_signin_reminder() -> None:
         return
 
     st.info(
-        "You are not signed in. Optionally sign in with GitHub or ORCID using the "
+        "You are not signed in. You can use the "
         "**Sign in** button next to the module documentation link above to get on the "
         "leaderboard! It opens in a new tab, so your work on this page is preserved.",
         icon=":material/person_add:",

@@ -149,6 +149,115 @@ def test_home_shows_suggestions_and_leaderboard_without_tour(monkeypatch):
         assert any("Get recognized for your benchmark contributions!" in m.value for m in app_test.markdown)
 
 
+@pytest.mark.parametrize(
+    "url,prefix,expected",
+    [
+        ("http://localhost:8501/module", "", "http://localhost:8501"),
+        ("https://preview.example.org/portal/pb/", "portal/pb", "https://preview.example.org/portal/pb/"),
+        ("https://preview.example.org/portal/pb/module?x=1", "/portal/pb/", "https://preview.example.org/portal/pb/"),
+    ],
+)
+def test_oauth_returns_to_home(url, prefix, expected):
+    from pages.base_pages.utils import auth
+
+    with mock.patch.object(auth, "st") as ui:
+        ui.context.url = url
+        ui.get_option.return_value = prefix
+        assert auth._get_redirect_uri() == expected
+        ui.get_option.assert_called_once_with("server.baseUrlPath")
+
+
+def test_github_signin_across_tabs():
+    """Exercise the real auth code with a simulated browser and GitHub responses."""
+    import base64
+    import hashlib
+    from urllib.parse import parse_qs, urlsplit
+
+    from pages.base_pages.utils import auth
+
+    home = "https://preview.example.org/portal/pb/"
+    cookies = {}
+
+    def write_cookie(name, value, **options):
+        assert options["path"] == "/portal/pb/"
+        assert options["secure"]
+        cookies[name] = value
+
+    with (
+        mock.patch.object(auth, "st") as ui,
+        mock.patch.object(auth, "_HANDLED_CODES", set()),
+        mock.patch("extra_streamlit_components.CookieManager") as manager,
+        mock.patch.object(auth, "requests") as github,
+    ):
+        ui.secrets = {
+            "auth": {
+                "github": {"client_id": "app", "client_secret": "test-only"},
+                "use_cookies": True,
+                "cookie_secret": "a" * 48,
+            }
+        }
+        ui.context.url = home + "module"
+        ui.get_option.return_value = "portal/pb"
+        ui.session_state = {}
+        ui.context.cookies = {}
+        manager.return_value.set.side_effect = write_cookie
+        link = auth._github_auth_url("_module")
+        params = parse_qs(urlsplit(link).query)
+        assert params["redirect_uri"] == [home]
+        assert "scope" not in params
+        assert params["code_challenge_method"] == ["S256"]
+        state = params["state"][0]
+        verifier = cookies[f"pb_oauth_{state}"]
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+        assert params["code_challenge"] == [challenge]
+        assert verifier not in link
+
+        ui.session_state = {}
+        ui.context.url = home
+        for bad_state in ("github", "", state):
+            ui.query_params = {"code": "trial", "state": bad_state}
+            auth.handle_oauth_callback_if_pending()
+            assert not ui.query_params
+            github.post.assert_not_called()
+
+        ui.context.cookies = cookies.copy()
+        github.post.return_value.json.return_value = {"access_token": "provider-token"}
+        github.get.return_value.json.return_value = {"login": "example", "name": "Example"}
+        ui.query_params = {"code": "trial", "state": state}
+        auth.handle_oauth_callback_if_pending()
+        assert not ui.query_params
+        assert github.post.call_args.kwargs["data"]["redirect_uri"] == home
+        assert github.post.call_args.kwargs["data"]["code_verifier"] == verifier
+        assert auth.get_current_user()["id"] == "example"
+        assert "provider-token" not in str(ui.session_state)
+
+        ui.session_state = {}
+        ui.query_params = {"code": "trial", "state": state}
+        auth.handle_oauth_callback_if_pending()
+        github.post.assert_called_once()
+        with mock.patch.object(auth, "_watch_identity", return_value={"token": cookies["pb_auth"]}):
+            auth._restore_user_from_cookie("_module")
+        assert auth.get_current_user()["id"] == "example"
+        with mock.patch.object(auth, "_watch_identity", return_value={"token": ""}):
+            auth._restore_user_from_cookie("_home")
+        assert auth.get_current_user() is None
+        ui.rerun.assert_called_once()
+        auth.sign_out()
+        assert auth._process_pending_signout()
+        assert not cookies["pb_auth"]
+        assert manager.return_value.set.call_args.kwargs["max_age"] == 0
+
+
+def test_module_signin_with_cookies(monkeypatch):
+    """All module tab headers must render together without duplicate cookie keys."""
+    with mocked_backend():
+        app_test = new_app(QEXACTIVE_PAGE, monkeypatch)
+        app_test.secrets["auth"] = {"github": {"client_id": "test"}, "cookie_secret": "x" * 48, "use_cookies": True}
+        app_test.run()
+        assert not app_test.exception
+        assert len([p for p in app_test.get("popover") if p.proto.popover.label == "Sign in"]) >= 2
+
+
 def test_tab2_software_selector_changes_selection(benchmarked_datapoints, monkeypatch):
     """Selecting a different tool in the Tab 2 software selector re-runs cleanly."""
     with mocked_backend(datapoints=benchmarked_datapoints):

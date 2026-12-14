@@ -60,9 +60,9 @@ configured, all sign-in UI is hidden and the feature is fully inert. Treat the v
 `secrets.toml` as live credentials: never paste them into documentation, commit
 messages, or code comments.
 
-The OAuth redirect URI is derived from the current request URL
-(`_get_redirect_uri()` in `auth.py`) and must match the callback URL registered with
-each provider.
+Register the app homepage as the callback. With Streamlit’s `server.baseUrlPath` set to `portal/bench`, use `https://example.org/portal/bench/` including the trailing slash. Sign-in from any module returns to Home. Root deployments retain their original origin-only callback.
+
+GitHub sign-in uses the public profile with no additional OAuth scopes. The browser holds a short-lived PKCE verifier for each random state. The callback uses that verifier to exchange the code once. The signed identity cookie stays under the configured app path. No GitHub access token is stored in the identity cookie or used to publish results.
 
 ## Data flow
 

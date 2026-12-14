@@ -132,6 +132,22 @@ def test_home_shows_next_submission_box(monkeypatch):
         assert any(b.label == "Show another suggestion" for b in app_test.button)
 
 
+def test_home_shows_suggestions_and_leaderboard_without_tour(monkeypatch):
+    """The optional tour can fail to import without hiding the submission features."""
+    monkeypatch.setitem(sys.modules, "streamlit_tour", None)
+    leaderboard = pd.DataFrame([{"submitter_name": "Example", "submitter_provider": "github", "submissions": 2}])
+    extra = [mock.patch("pages.base_pages.utils.leaderboard.get_leaderboard_data", return_value=leaderboard)]
+    with mocked_backend(home=True, extra_patches=extra):
+        app_test = new_app("Home.py", monkeypatch)
+        app_test.secrets["auth"] = {"github": {"client_id": "test"}}
+        app_test.run()
+        assert not app_test.exception
+        headers = [h.value for h in app_test.subheader]
+        assert "What should I submit next?" in headers
+        assert "Top Submitters" in headers
+        assert any("Get recognized for your benchmark contributions!" in m.value for m in app_test.markdown)
+
+
 def test_tab2_software_selector_changes_selection(benchmarked_datapoints, monkeypatch):
     """Selecting a different tool in the Tab 2 software selector re-runs cleanly."""
     with mocked_backend(datapoints=benchmarked_datapoints):

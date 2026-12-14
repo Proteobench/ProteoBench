@@ -3,6 +3,7 @@
 import streamlit as st
 from _base import StreamlitPage
 from pages.base_pages.tour_steps import get_homepage_tour_steps
+from pages.base_pages.utils.auth import render_signin_banner
 from pages.utils.module_registry import MODULE_CATEGORIES, get_all_modules
 
 # Optional guided-tour overlay; disable gracefully if streamlit_tour cannot be
@@ -227,6 +228,10 @@ class StreamlitPageHome(StreamlitPage):
 
         st.space("large")
         self._render_next_submission()
+
+        st.space("medium")
+        render_signin_banner()
+        _render_leaderboard()
 
         self._handle_tour_start()
 
@@ -516,14 +521,6 @@ class StreamlitPageHome(StreamlitPage):
                 st.session_state["_home_tour_in_progress"] = True
                 tour.start()
             # Opted out: mark handled, do not start.
-
-        st.space("medium")
-
-        # Sign-in banner + leaderboard section
-        from pages.base_pages.utils.auth import render_signin_banner
-
-        render_signin_banner()
-        _render_leaderboard()
 
 
 def _render_leaderboard():

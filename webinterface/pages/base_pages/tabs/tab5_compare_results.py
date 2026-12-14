@@ -38,6 +38,26 @@ def _normalize_precursor_ids(performance_data: pd.DataFrame) -> pd.DataFrame:
     return performance_data
 
 
+def _get_min_precursor_quantifications(variables) -> int:
+    """
+    Resolve the active observation cutoff, falling back to the module default.
+
+    Parameters
+    ----------
+    variables : object
+        Module variables carrying the slider session key and default cutoff.
+
+    Returns
+    -------
+    int
+        Minimum total raw-file observations per precursor.
+    """
+    default = getattr(variables, "default_val_slider", 3)
+    slider_key = getattr(variables, "slider_id_uuid", None)
+    slider_uuid = st.session_state.get(slider_key) if slider_key is not None else None
+    return st.session_state.get(slider_uuid, default) if slider_uuid is not None else default
+
+
 def display_workflow_comparison(variables, ionmodule) -> None:
     """
     Display the workflow comparison interface with interactive selection.
@@ -110,22 +130,12 @@ def _display_selection_plot(variables, ionmodule) -> List[str]:
         st.warning("No datapoints available for comparison. Please check Tab 1.")
         return []
 
-    # Apply filter based on slider if available
-    min_prec = None
-    if hasattr(variables, "slider_id_uuid"):
-        slider_key = variables.slider_id_uuid
-        if slider_key in st.session_state:
-            slider_uuid = st.session_state[slider_key]
-            if slider_uuid in st.session_state:
-                min_prec = st.session_state[slider_uuid]
-                filtered_data = ionmodule.filter_data_point(all_datapoints_submitted, min_prec)
-            else:
-                filtered_data = all_datapoints_submitted
-        else:
-            filtered_data = all_datapoints_submitted
-    else:
-        # No slider for this module
-        filtered_data = all_datapoints_submitted
+    min_prec = _get_min_precursor_quantifications(variables)
+    filtered_data = (
+        ionmodule.filter_data_point(all_datapoints_submitted, min_prec)
+        if hasattr(variables, "slider_id_uuid")
+        else all_datapoints_submitted
+    )
 
     if filtered_data.empty:
         st.warning("No datapoints match the current filter criteria.")
@@ -137,10 +147,9 @@ def _display_selection_plot(variables, ionmodule) -> List[str]:
 
     st.subheader("Select Two Workflows to Compare")
     st.markdown("Click on points in the plot below. Your selections will be highlighted.")
-    default_slider = getattr(variables, "default_val_slider", 3)
     st.info(
         f"Below plot uses default settings: **{metric}** metric, **{mode}** mode, "
-        f"min. precursor quantifications = **{min_prec if min_prec is not None else default_slider}**.",
+        f"min. precursor quantifications = **{min_prec}**.",
         icon="ℹ️",
     )
 
@@ -273,7 +282,17 @@ def _compare_workflows(variables, ionmodule, workflow_1_id: str, workflow_2_id: 
 
             renderer = _TAB_RENDERERS.get(name)
             if renderer is not None:
-                renderer(plot_generator, workflow_1_id, workflow_1_data, workflow_2_id, workflow_2_data)
+                if name == "precursor_overlap":
+                    renderer(
+                        plot_generator,
+                        workflow_1_id,
+                        workflow_1_data,
+                        workflow_2_id,
+                        workflow_2_data,
+                        min_prec=_get_min_precursor_quantifications(variables),
+                    )
+                else:
+                    renderer(plot_generator, workflow_1_id, workflow_1_data, workflow_2_id, workflow_2_data)
                 continue
 
             if figures is None:
@@ -356,7 +375,12 @@ def _load_performance_data_from_storage(intermediate_hash: str) -> Optional[pd.D
 
 
 def _display_precursor_overlap(
-    plot_generator, workflow_1_id: str, workflow_1_data: Dict, workflow_2_id: str, workflow_2_data: Dict
+    plot_generator,
+    workflow_1_id: str,
+    workflow_1_data: Dict,
+    workflow_2_id: str,
+    workflow_2_data: Dict,
+    min_prec: int = 3,
 ) -> None:
     """
     Display precursor overlap using a bar chart, plus summary metrics and a download.
@@ -373,6 +397,9 @@ def _display_precursor_overlap(
         ProteoBench ID of the second workflow.
     workflow_2_data : Dict
         Data dictionary of the second workflow, as returned by ``_load_workflow_data``.
+    min_prec : int, optional
+        Minimum total raw-file observations per precursor, matching the selection plot.
+        Defaults to 3.
     """
     if ("MaxQuant" in workflow_1_id and workflow_1_data["metadata"]["old_new"] == "new") or (
         "MaxQuant" in workflow_2_id and workflow_2_data["metadata"]["old_new"] == "new"
@@ -386,6 +413,10 @@ def _display_precursor_overlap(
 
     perf_1 = _normalize_precursor_ids(workflow_1_data["performance_data"])
     perf_2 = _normalize_precursor_ids(workflow_2_data["performance_data"])
+
+    perf_1 = perf_1.loc[perf_1["nr_observed"] >= min_prec]
+    perf_2 = perf_2.loc[perf_2["nr_observed"] >= min_prec]
+    st.caption(f"Precursor overlap uses at least {min_prec} total raw-file observations per workflow.")
 
     precursors_1 = set(perf_1[_PRECURSOR_COLUMN].dropna().unique())
     precursors_2 = set(perf_2[_PRECURSOR_COLUMN].dropna().unique())

@@ -512,7 +512,7 @@ def create_pmultiqc_report_section(performance_data: pd.DataFrame) -> str:
                 ret_code = subprocess.run(
                     [
                         "multiqc",
-                        "--parse_proteobench",
+                        "--proteobench-plugin",
                         f"{tmp_data}",
                         "-o",
                         f"{file_out}",

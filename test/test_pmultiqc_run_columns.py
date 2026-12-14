@@ -101,7 +101,7 @@ def test_pmultiqc_report_builds_for_plasma_like_data(tag, tmp_path):
     data.mkdir()
     tag(_plasma_like_intermediate()).to_csv(data / "result_performance.csv", index=False)
     ret = subprocess.run(
-        ["multiqc", "--parse_proteobench", str(data), "-o", str(tmp_path), "-f", "--clean-up"],
+        ["multiqc", "--proteobench-plugin", str(data), "-o", str(tmp_path), "-f", "--clean-up"],
         capture_output=True,
         text=True,
         timeout=300,

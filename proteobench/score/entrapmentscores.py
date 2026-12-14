@@ -195,15 +195,19 @@ class EntrapmentScores(ScoreBase):
           signalling FDR inflation; counted twice to reflect the pair's symmetric
           contribution.
 
-        A left join from entrapments to targets is used so that unmatched entrapments
-        (no identified paired target) contribute to ``Nr_E_s_T``.
+        Pairing is done at precursor level, as in FDRBench's precursor mode: an
+        entrapment precursor is paired with the target precursor that has the same
+        ``peptide_pair_index`` (which is modification-specific) *and* the same
+        ``Charge``. All three numerator terms and the denominator therefore count
+        precursors. A left join from entrapments to targets is used so that unmatched
+        entrapments (no identified paired target) contribute to ``Nr_E_s_T``.
 
         Parameters
         ----------
         df : pd.DataFrame
             Intermediate DataFrame with ``peptide_pair_index`` already merged in.
-            Must contain ``Target or Entrapment``, ``Score``, and
-            ``peptide_pair_index`` columns.
+            Must contain ``Target or Entrapment``, ``Score``, ``Charge``, and
+            ``peptide_pair_index`` columns. ``Score`` is a rank: lower is better.
 
         Returns
         -------
@@ -221,14 +225,12 @@ class EntrapmentScores(ScoreBase):
 
         # Pandas treats NaN == NaN as True in merge keys, which would spuriously join
         # all unmapped entrapments (pair_index=NaN) to all unmapped targets.
-        # Drop rows with no pair index before joining, and collapse multiple PSMs per
-        # peptide to the best (maximum) score to avoid many-to-many fan-out.
-        entraps_best = (
-            df_entraps.dropna(subset=["peptide_pair_index"]).groupby("peptide_pair_index", sort=False)["Score"].max()
-        )
-        targets_best = (
-            df_targets.dropna(subset=["peptide_pair_index"]).groupby("peptide_pair_index", sort=False)["Score"].max()
-        )
+        # Drop rows with no pair index before joining. Pair keys are (pair index, charge),
+        # so each key holds at most one precursor per side after generate_intermediate;
+        # the best (minimum) rank is taken anyway so duplicate rows cannot fan out.
+        pair_key = ["peptide_pair_index", "Charge"]
+        entraps_best = df_entraps.dropna(subset=["peptide_pair_index"]).groupby(pair_key, sort=False)["Score"].min()
+        targets_best = df_targets.dropna(subset=["peptide_pair_index"]).groupby(pair_key, sort=False)["Score"].min()
 
         # Left join: keep all mapped entrapment peptides; attach paired target score
         # when the target is also identified.  Unmatched rows have NaN Score_target.

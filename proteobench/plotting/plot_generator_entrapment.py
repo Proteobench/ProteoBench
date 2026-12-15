@@ -144,6 +144,8 @@ class EntrapmentPlotGenerator(PlotGeneratorBase):
             Runs without a declared FDR threshold are evaluated against a fallback of 0.01 so that
             they are still displayed.
 
+            Click a software tool in the legend to hide or show its points.
+
             **Colorblind Mode** - reassigns the marker shape to the software tool, so the verdict is
             then no longer encoded in the shape.
             """
@@ -1272,7 +1274,7 @@ class EntrapmentPlotGenerator(PlotGeneratorBase):
             "Sage": "triangle-down",
             "WOMBAT": "pentagon",
             "DIA-NN": "star",
-            "AlphaDIA": "star-triangle-up",
+            "AlphaDIA": "hexagon2",
             "Custom": "star-square",
             "Spectronaut": "diamond-tall",
             "FragPipe (DIA-NN quant)": "circle-x",
@@ -1402,10 +1404,18 @@ class EntrapmentPlotGenerator(PlotGeneratorBase):
             ]
         plot_df["scatter_size"] = scatter_sizes
 
+        # Clicking a software in the legend hides or shows its points. When the marker shape encodes
+        # the category, a software trace holds several shapes and Plotly would draw its legend entry
+        # with the shape of its first point, so the data trace is hidden from the legend and a
+        # square colour swatch in the same legend group stands in for it. The category key is part
+        # of the legend title, so it is shown in the same legend but cannot be clicked.
+        shape_encodes_category = not colorblind_mode and "category_paired" in plot_df.columns
+
         fig = go.Figure()
 
         for software_name, software_df in plot_df.groupby("software_name", dropna=False):
             software_label = legend_name_map.get(software_name, software_name)
+            legend_group = f"software_{software_name}"
             fig.add_trace(
                 go.Scatter(
                     x=software_df[metric_col_name],
@@ -1416,8 +1426,8 @@ class EntrapmentPlotGenerator(PlotGeneratorBase):
                     hovertext=software_df["hover_text"].tolist(),
                     hoverinfo="text",
                     name=software_label,
-                    legendgroup="software",
-                    legendgrouptitle=dict(text="Software"),
+                    legendgroup=legend_group,
+                    showlegend=not shape_encodes_category,
                     marker=dict(
                         color=software_df["color"].tolist(),
                         symbol=software_df["marker"].tolist(),
@@ -1426,21 +1436,41 @@ class EntrapmentPlotGenerator(PlotGeneratorBase):
                     ),
                 )
             )
-
-        if not colorblind_mode and "category_paired" in plot_df.columns:
-            for category, symbol in category_symbols.items():
+            if shape_encodes_category:
                 fig.add_trace(
                     go.Scatter(
                         x=[None],
                         y=[None],
                         mode="markers",
-                        name=category.capitalize(),
-                        legendgroup="category",
-                        legendgrouptitle=dict(text="Category (paired)"),
-                        marker=dict(color="rgba(80,80,80,0.8)", symbol=symbol, size=10),
-                        showlegend=True,
+                        name=software_label,
+                        legendgroup=legend_group,
+                        hoverinfo="skip",
+                        marker=dict(
+                            color=software_colors.get(software_name, "#000000"),
+                            symbol="square",
+                            size=12,
+                            line=dict(width=0.5, color="rgba(0,0,0,0.25)"),
+                        ),
                     )
                 )
+
+        if shape_encodes_category:
+            category_glyphs = {"valid": "●", "inconclusive": "▲", "invalid": "✖"}
+            category_key = "<br>".join(
+                f'<span style="color:rgba(80,80,80,0.8)">{category_glyphs[category]}</span>  {category.capitalize()}'
+                for category in category_symbols
+            )
+            legend_title = (
+                "<b>Category, paired (marker shape)</b><br>"
+                f"{category_key}<br><br>"
+                "<b>Software (marker colour)</b><br><i>click to show/hide</i>"
+            )
+        else:
+            legend_title = "<b>Software</b><br><i>click to show/hide</i>"
+
+        fig.update_layout(
+            legend=dict(title=dict(text=legend_title, font=dict(size=12)), tracegroupgap=0, groupclick="togglegroup")
+        )
 
         fig.update_layout(
             width=None,

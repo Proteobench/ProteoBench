@@ -38,14 +38,67 @@ def _normalize_precursor_ids(performance_data: pd.DataFrame) -> pd.DataFrame:
     return performance_data
 
 
-def _get_min_precursor_quantifications(variables) -> int:
+def _filter_by_cutoff(performance_data: pd.DataFrame, min_prec: int) -> pd.DataFrame:
     """
-    Resolve the active observation cutoff, falling back to the module default.
+    Keep the precursors observed in at least ``min_prec`` raw files.
+
+    Parameters
+    ----------
+    performance_data : pd.DataFrame
+        Intermediate table of a single workflow.
+    min_prec : int
+        Minimum total raw-file observations per precursor.
+
+    Returns
+    -------
+    pd.DataFrame
+        The rows with ``nr_observed >= min_prec``.
+    """
+    return performance_data.loc[performance_data["nr_observed"] >= min_prec]
+
+
+def _cutoff_caption(min_prec: int) -> str:
+    """
+    Caption stating the observation cutoff a comparison tab applies.
+
+    Parameters
+    ----------
+    min_prec : int
+        Minimum total raw-file observations per precursor.
+
+    Returns
+    -------
+    str
+        The caption text.
+    """
+    return f"Uses precursors with at least {min_prec} quantifications (# samples)."
+
+
+def _compare_slider_key(variables) -> str:
+    """
+    Session state key of this tab's own observation-cutoff slider.
 
     Parameters
     ----------
     variables : object
-        Module variables carrying the slider session key and default cutoff.
+        Module variables; ``all_datapoints_submitted`` makes the key unique per module.
+
+    Returns
+    -------
+    str
+        The widget key.
+    """
+    return f"{variables.all_datapoints_submitted}_compare_min_prec"
+
+
+def _get_min_precursor_quantifications(variables) -> int:
+    """
+    Resolve this tab's observation cutoff, falling back to the module default.
+
+    Parameters
+    ----------
+    variables : object
+        Module variables carrying the default cutoff.
 
     Returns
     -------
@@ -53,9 +106,50 @@ def _get_min_precursor_quantifications(variables) -> int:
         Minimum total raw-file observations per precursor.
     """
     default = getattr(variables, "default_val_slider", 3)
-    slider_key = getattr(variables, "slider_id_uuid", None)
-    slider_uuid = st.session_state.get(slider_key) if slider_key is not None else None
-    return st.session_state.get(slider_uuid, default) if slider_uuid is not None else default
+    return st.session_state.get(_compare_slider_key(variables), default)
+
+
+def _render_cutoff_slider(variables) -> None:
+    """
+    Render the observation-cutoff slider that drives both the selection plot and the overlap.
+
+    Parameters
+    ----------
+    variables : object
+        Module variables carrying the default cutoff and the slider range.
+    """
+    st.select_slider(
+        label="Minimal precursor quantifications (# samples)",
+        options=list(range(1, getattr(variables, "max_nr_observed", 6) + 1)),
+        value=getattr(variables, "default_val_slider", 3),
+        key=_compare_slider_key(variables),
+        help=(
+            "Minimum number of raw files in which a precursor must be quantified. Applies to the plot "
+            "below and to the precursor overlap of the selected workflows."
+        ),
+    )
+
+
+def _apply_cutoff(variables, ionmodule, datapoints: pd.DataFrame) -> pd.DataFrame:
+    """
+    Render this tab's cutoff slider and filter the datapoints by its value.
+
+    Parameters
+    ----------
+    variables : object
+        Module variables carrying the default cutoff and the slider range.
+    ionmodule : object
+        Module providing ``filter_data_point``.
+    datapoints : pd.DataFrame
+        All datapoints available for comparison.
+
+    Returns
+    -------
+    pd.DataFrame
+        The datapoints with metrics at the selected cutoff.
+    """
+    _render_cutoff_slider(variables)
+    return ionmodule.filter_data_point(datapoints, _get_min_precursor_quantifications(variables))
 
 
 def display_workflow_comparison(variables, ionmodule) -> None:
@@ -130,12 +224,11 @@ def _display_selection_plot(variables, ionmodule) -> List[str]:
         st.warning("No datapoints available for comparison. Please check Tab 1.")
         return []
 
-    min_prec = _get_min_precursor_quantifications(variables)
+    has_cutoff = hasattr(variables, "slider_id_uuid")
     filtered_data = (
-        ionmodule.filter_data_point(all_datapoints_submitted, min_prec)
-        if hasattr(variables, "slider_id_uuid")
-        else all_datapoints_submitted
+        _apply_cutoff(variables, ionmodule, all_datapoints_submitted) if has_cutoff else all_datapoints_submitted
     )
+    min_prec = _get_min_precursor_quantifications(variables)
 
     if filtered_data.empty:
         st.warning("No datapoints match the current filter criteria.")
@@ -149,7 +242,7 @@ def _display_selection_plot(variables, ionmodule) -> List[str]:
     st.markdown("Click on points in the plot below. Your selections will be highlighted.")
     st.info(
         f"Below plot uses default settings: **{metric}** metric, **{mode}** mode, "
-        f"min. precursor quantifications = **{min_prec}**.",
+        f"min. precursor quantifications = **{min_prec}**" + (" (set with the slider above)." if has_cutoff else "."),
         icon="ℹ️",
     )
 
@@ -269,6 +362,7 @@ def _compare_workflows(variables, ionmodule, workflow_1_id: str, workflow_2_id: 
     layout = plot_generator.get_comparison_plot_layout()
     descriptions = plot_generator.get_comparison_plot_descriptions()
 
+    min_prec = _get_min_precursor_quantifications(variables)
     tabs = st.tabs([config["title"] for config in layout])
     figures = None  # generated once, and only if a figure-backed tab is actually declared
 
@@ -289,7 +383,7 @@ def _compare_workflows(variables, ionmodule, workflow_1_id: str, workflow_2_id: 
                         workflow_1_data,
                         workflow_2_id,
                         workflow_2_data,
-                        min_prec=_get_min_precursor_quantifications(variables),
+                        min_prec=min_prec,
                     )
                 else:
                     renderer(plot_generator, workflow_1_id, workflow_1_data, workflow_2_id, workflow_2_data)
@@ -297,7 +391,7 @@ def _compare_workflows(variables, ionmodule, workflow_1_id: str, workflow_2_id: 
 
             if figures is None:
                 figures = plot_generator.generate_comparison_plots(
-                    _build_intermediates(workflow_1_id, workflow_1_data, workflow_2_id, workflow_2_data),
+                    _build_intermediates(workflow_1_id, workflow_1_data, workflow_2_id, workflow_2_data, min_prec),
                     precursor_column_name=_PRECURSOR_COLUMN,
                 )
 
@@ -305,6 +399,7 @@ def _compare_workflows(variables, ionmodule, workflow_1_id: str, workflow_2_id: 
             if figure is None:
                 st.warning(f"⚠️ Plot '{name}' is not available for this module.")
                 continue
+            st.caption(_cutoff_caption(min_prec))
             st.plotly_chart(figure, use_container_width=True)
 
 
@@ -414,9 +509,9 @@ def _display_precursor_overlap(
     perf_1 = _normalize_precursor_ids(workflow_1_data["performance_data"])
     perf_2 = _normalize_precursor_ids(workflow_2_data["performance_data"])
 
-    perf_1 = perf_1.loc[perf_1["nr_observed"] >= min_prec]
-    perf_2 = perf_2.loc[perf_2["nr_observed"] >= min_prec]
-    st.caption(f"Precursor overlap uses at least {min_prec} total raw-file observations per workflow.")
+    perf_1 = _filter_by_cutoff(perf_1, min_prec)
+    perf_2 = _filter_by_cutoff(perf_2, min_prec)
+    st.caption(_cutoff_caption(min_prec))
 
     precursors_1 = set(perf_1[_PRECURSOR_COLUMN].dropna().unique())
     precursors_2 = set(perf_2[_PRECURSOR_COLUMN].dropna().unique())
@@ -465,7 +560,7 @@ def _display_precursor_overlap(
 
 
 def _build_intermediates(
-    workflow_1_id: str, workflow_1_data: Dict, workflow_2_id: str, workflow_2_data: Dict
+    workflow_1_id: str, workflow_1_data: Dict, workflow_2_id: str, workflow_2_data: Dict, min_prec: int = 3
 ) -> Dict[str, pd.DataFrame]:
     """
     Collect the two workflows' intermediate tables in the form the plot generator expects.
@@ -480,15 +575,19 @@ def _build_intermediates(
         ProteoBench ID of the second workflow.
     workflow_2_data : Dict
         Data dictionary of the second workflow, as returned by ``_load_workflow_data``.
+    min_prec : int, optional
+        Minimum total raw-file observations per precursor, matching the precursor overlap.
+        Defaults to 3.
 
     Returns
     -------
     Dict[str, pd.DataFrame]
-        Mapping of workflow ID to its intermediate table, with precursor identifiers normalized.
+        Mapping of workflow ID to its intermediate table, with precursor identifiers normalized
+        and only the precursors that pass the observation cutoff.
     """
     return {
-        workflow_1_id: _normalize_precursor_ids(workflow_1_data["performance_data"]),
-        workflow_2_id: _normalize_precursor_ids(workflow_2_data["performance_data"]),
+        workflow_1_id: _filter_by_cutoff(_normalize_precursor_ids(workflow_1_data["performance_data"]), min_prec),
+        workflow_2_id: _filter_by_cutoff(_normalize_precursor_ids(workflow_2_data["performance_data"]), min_prec),
     }
 
 

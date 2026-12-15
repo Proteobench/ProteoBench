@@ -89,15 +89,6 @@ species flag is set (`unique == 1`), so multi-species precursors don't appear.
 - The per-run intensity columns aren't a fixed part of the schema — their names and count follow
   the run names of the submitted experiment.
 
-### Observation cutoff in workflow overlap
-
-The "Compare Two Results" precursor overlap uses the same **Minimal precursor
-quantifications** cutoff as its workflow selection plot (the module default is used when
-no slider value is available). Each workflow is filtered by `nr_observed >= cutoff` before
-computing shared/unique precursors and generating the merged download. `nr_observed` counts
-total observed raw files across conditions, so a cutoff of 3 does not require three
-observations in each condition. The overlap caption reports the applied cutoff.
-
 ## Reproducibility and the intermediate hash
 
 The dataset identity is `intermediate_hash`, computed in `proteobench/datapoint/quant_datapoint.py`

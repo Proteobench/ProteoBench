@@ -21,6 +21,10 @@ class RecordingStreamlit:
         self.download = None
         self.metrics = {}
         self.captions = []
+        self.sliders = []
+
+    def select_slider(self, **kwargs):
+        self.sliders.append(kwargs)
 
     def warning(self, *args, **kwargs):
         pass
@@ -99,23 +103,28 @@ def test_overlap_and_download_use_same_observation_cutoff(monkeypatch, cutoff, e
     pd.testing.assert_frame_equal(second, originals[1])
 
 
+#: Session key of the Tab 5 slider for variables with ``all_datapoints_submitted="submitted"``.
+COMPARE_KEY = "submitted_compare_min_prec"
+
+
 @pytest.mark.parametrize(
     "attributes,state,expected",
     [
         ({}, {}, 3),
         ({"default_val_slider": 2}, {}, 2),
-        ({"default_val_slider": 2, "slider_id_uuid": "slider"}, {}, 2),
-        ({"default_val_slider": 2, "slider_id_uuid": "slider"}, {"slider": "missing"}, 2),
-        ({"default_val_slider": 2, "slider_id_uuid": "slider"}, {"slider": "uuid", "uuid": 4}, 4),
+        ({"default_val_slider": 2}, {COMPARE_KEY: 4}, 4),
+        # The Tab 1 slider lives in a fragment that does not rerun Tab 5, so it must be ignored.
+        ({"default_val_slider": 2, "slider_id_uuid": "slider"}, {"slider": "uuid", "uuid": 5}, 2),
     ],
 )
-def test_comparison_cutoff_resolves_active_slider_or_default(monkeypatch, attributes, state, expected):
-    """Both selection and overlap must resolve the same cutoff in partial session state."""
+def test_comparison_cutoff_resolves_tab_slider_or_default(monkeypatch, attributes, state, expected):
+    """The cutoff comes from Tab 5's own slider, falling back to the module default."""
     monkeypatch.setattr(comparison, "st", RecordingStreamlit(state))
-    assert comparison._get_min_precursor_quantifications(SimpleNamespace(**attributes)) == expected
+    variables = SimpleNamespace(all_datapoints_submitted="submitted", **attributes)
+    assert comparison._get_min_precursor_quantifications(variables) == expected
 
 
-@pytest.mark.parametrize("state,expected", [({}, 3), ({"slider": "uuid", "uuid": 4}, 4)])
+@pytest.mark.parametrize("state,expected", [({}, 3), ({COMPARE_KEY: 4}, 4)])
 def test_comparison_dispatch_passes_selected_cutoff_to_overlap(monkeypatch, state, expected):
     """The displayed overlap must receive the active cutoff, not just its default."""
     ui = RecordingStreamlit(state)
@@ -141,22 +150,29 @@ def test_comparison_dispatch_passes_selected_cutoff_to_overlap(monkeypatch, stat
         get_comparison_plot_descriptions=lambda: {},
     )
     module = SimpleNamespace(get_plot_generator=lambda **kwargs: generator)
-    comparison._compare_workflows(SimpleNamespace(slider_id_uuid="slider"), module, "WF1", "WF2")
+    variables = SimpleNamespace(slider_id_uuid="slider", all_datapoints_submitted="submitted")
+    comparison._compare_workflows(variables, module, "WF1", "WF2")
     assert calls == [expected, "parameters"]
 
 
 @pytest.mark.parametrize(
-    "attributes,state,expected_calls,cutoff",
+    "attributes,state,expected_calls,cutoff,max_option",
     [
-        ({}, {}, [], 3),
-        ({"slider_id_uuid": "slider", "default_val_slider": 2}, {}, [2], 2),
-        ({"slider_id_uuid": "slider"}, {"slider": "uuid", "uuid": 4}, [4], 4),
+        ({}, {}, [], 3, None),
+        ({"slider_id_uuid": "slider", "default_val_slider": 2}, {}, [2], 2, 6),
+        (
+            {"slider_id_uuid": "slider", "max_nr_observed": 12},
+            {COMPARE_KEY: 4, "slider": "uuid", "uuid": 1},
+            [4],
+            4,
+            12,
+        ),
     ],
 )
-def test_selection_plot_uses_same_cutoff_and_preserves_no_slider_behavior(
-    monkeypatch, attributes, state, expected_calls, cutoff
+def test_selection_plot_renders_own_slider_and_preserves_no_slider_behavior(
+    monkeypatch, attributes, state, expected_calls, cutoff, max_option
 ):
-    """Quant slider filtering agrees with overlap; no-slider modules keep their data."""
+    """Quant modules get a Tab 5 slider that drives filtering; no-slider modules keep their data."""
     state = dict(state, submitted=pd.DataFrame({"id": ["WF1"]}))
     ui = RecordingStreamlit(state)
     ui.subheader = lambda *args: None
@@ -176,3 +192,51 @@ def test_selection_plot_uses_same_cutoff_and_preserves_no_slider_behavior(
     assert comparison._display_selection_plot(variables, module) == []
     assert calls == expected_calls
     assert f"= **{cutoff}**" in messages[0]
+    if max_option is None:
+        assert ui.sliders == []
+    else:
+        (slider,) = ui.sliders
+        assert slider["key"] == COMPARE_KEY
+        assert slider["options"] == list(range(1, max_option + 1))
+        assert slider["value"] == attributes.get("default_val_slider", 3)
+
+
+@pytest.mark.parametrize("state,cutoff", [({}, 3), ({COMPARE_KEY: 2}, 2), ({COMPARE_KEY: 5}, 5)])
+def test_comparison_plots_receive_cutoff_filtered_intermediates(monkeypatch, state, cutoff):
+    """Figure-backed tabs (e.g. low-input accuracy vs abundance) use the same cutoff as the overlap."""
+    ui = RecordingStreamlit(state)
+    ui.subheader = lambda *args: None
+    ui.tabs = lambda titles: [nullcontext() for _ in titles]
+    monkeypatch.setattr(comparison, "st", ui)
+    tables = {
+        "WF1": pd.DataFrame({"precursor ion": ["A|Z=2", "B/2", "C/2"], "nr_observed": [1, 3, 5]}),
+        "WF2": pd.DataFrame({"precursor ion": ["A/2", "B/2", "D/2"], "nr_observed": [2, 4, 6]}),
+    }
+    originals = {key: table.copy(deep=True) for key, table in tables.items()}
+    monkeypatch.setattr(
+        comparison,
+        "_load_workflow_data",
+        lambda variables, workflow_id: {"metadata": {"old_new": "old"}, "performance_data": tables[workflow_id]},
+    )
+    received = {}
+
+    def generate(intermediates, **kwargs):
+        received.update(intermediates)
+        return {"accuracy_vs_abundance": object()}
+
+    generator = SimpleNamespace(
+        get_comparison_plot_layout=lambda: [{"name": "accuracy_vs_abundance", "title": "Accuracy"}],
+        get_comparison_plot_descriptions=lambda: {},
+        generate_comparison_plots=generate,
+    )
+    module = SimpleNamespace(get_plot_generator=lambda **kwargs: generator)
+    variables = SimpleNamespace(slider_id_uuid="slider", all_datapoints_submitted="submitted")
+    comparison._compare_workflows(variables, module, "WF1", "WF2")
+
+    for workflow_id, table in tables.items():
+        kept = received[workflow_id]
+        assert (kept["nr_observed"] >= cutoff).all()
+        assert len(kept) == (table["nr_observed"] >= cutoff).sum()
+        assert not kept["precursor ion"].str.contains("|Z=", regex=False).any()
+        pd.testing.assert_frame_equal(table, originals[workflow_id])
+    assert str(cutoff) in ui.captions[0]

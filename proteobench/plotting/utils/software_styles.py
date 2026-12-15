@@ -24,6 +24,7 @@ SOFTWARE_COLORS = {
     "Proteome Discoverer": "#911eb4",
     "PEAKS": "#f032e6",
     "quantms": "#f5e830",
+    "MuMDIA": "#e6194b",
 }
 
 SOFTWARE_MARKERS = {
@@ -45,4 +46,5 @@ SOFTWARE_MARKERS = {
     "Proteome Discoverer": "hash",
     "PEAKS": "diamond-wide",
     "quantms": "hexagram",
+    "MuMDIA": "star-diamond",
 }

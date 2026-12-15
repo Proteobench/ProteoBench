@@ -49,6 +49,8 @@ import requests
 from proteobench.github.gh import GithubProteobotRepo
 from proteobench.io.parsing.utils import add_maxquant_fixed_modifications
 from proteobench.modules.denovo.denovo_base import DeNovoModule
+from proteobench.modules.entrapment.entrapment_base_module import EntrapmentModule
+from proteobench.modules.entrapment.entrapment_ion_DIA_Astral import DIAEntrapmentIonModuleAstral
 from proteobench.modules.quant.quant_base_module import QuantModule
 from proteobench.utils.server_io import MODULE_CLASSES
 
@@ -67,6 +69,12 @@ def _params_json_path(module_id: str) -> Path:
 REPO_MODULE_REGISTRY: dict[str, tuple[str, type, Path]] = {
     cls.results_repo: (cls.module_id, cls, _params_json_path(cls.module_id)) for cls in MODULE_CLASSES.values()
 }
+# Entrapment is not in MODULE_CLASSES (no programmatic submission yet), so register it explicitly.
+REPO_MODULE_REGISTRY["Results_entrapment_ion_DIA_Astral"] = (
+    DIAEntrapmentIonModuleAstral.module_id,
+    DIAEntrapmentIonModuleAstral,
+    _PARAMS_JSON_DIR / "Entrapment" / "entrapment_DIA_ion.json",
+)
 logger = logging.getLogger("resubmit")
 
 
@@ -1223,7 +1231,7 @@ def reprocess_datapoint(
                     param_file_objects.append(io.BytesIO(fh.read()))
 
             try:
-                if isinstance(module_instance, QuantModule):
+                if isinstance(module_instance, (QuantModule, EntrapmentModule)):
                     parsed_params = module_instance.load_params_file(
                         param_file_objects,
                         input_format,
@@ -1305,6 +1313,11 @@ def reprocess_datapoint(
                 # evaluation_type
                 eval_type = dp_json.get("evaluation_type", "mass")
                 kwargs["evaluation_type"] = eval_type
+            elif isinstance(module_instance, EntrapmentModule):
+                # Entrapment results are not keyed by nr_observed cutoffs; only the
+                # AlphaDIA secondary file applies.
+                if extracted["input_file_secondary"]:
+                    kwargs["input_file_secondary"] = extracted["input_file_secondary"]
             else:
                 # Quant modules
                 default_cutoff = 3  # default

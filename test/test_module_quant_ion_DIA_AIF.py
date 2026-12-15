@@ -18,6 +18,7 @@ TESTDATA_FILES = {
     "Spectronaut": os.path.join(TESTDATA_DIR, "Spectronaut_test_sample_default_PG.tsv"),
     "FragPipe": os.path.join(TESTDATA_DIR, "Fragpipe_combined_ion.tsv"),
     "MSAID": os.path.join(TESTDATA_DIR, "MSAID_sample.tsv"),
+    "MuMDIA": os.path.join(TESTDATA_DIR, "MuMDIA_0.17.0_precursors_sample.tsv"),
 }
 PARSE_SETTINGS_DIR = os.path.abspath(
     os.path.join(
@@ -42,6 +43,7 @@ TESTED_SOFTWARE_TOOLS = (
     "Spectronaut",
     "FragPipe",
     "MSAID",
+    "MuMDIA",
 )
 
 

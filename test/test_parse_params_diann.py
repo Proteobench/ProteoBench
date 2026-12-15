@@ -33,3 +33,17 @@ def test_no_digestion_enzyme():
     assert (
         params.enzyme == "No digestion"
     ), f"Expected 'No digestion' for empty --cut flag (no-digestion mode), got {repr(params.enzyme)}"
+
+
+def test_log_without_scan_window(tmp_path):
+    """DDA runs do not log a scan window; parsing must not fail on its absence (DDA modules)."""
+    source = TESTDATA_DIR / "DIANN_output_20240229_report.log.txt"
+    log = tmp_path / "no_scan_window.log.txt"
+    log.write_text("".join(line for line in source.read_text().splitlines(True) if "Scan window" not in line))
+
+    dda_json = Path(diann_params.__file__).parent / "json" / "Quant" / "quant_lfq_DDA_ion.json"
+    params = diann_params.extract_params(log, json_file=str(dda_json))
+    assert params.software_name == "DIA-NN"
+
+    params = diann_params.extract_params(log)
+    assert pd.isna(params.scan_window)

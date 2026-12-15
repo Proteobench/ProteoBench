@@ -540,8 +540,10 @@ def extract_params(
             + str(parameters["precursor_mass_tolerance"])
             + " ppm]"
         )
-    # If scan window is not customely set, extract it from the log file
-    parameters["scan_window"] = int(extract_with_regex(lines, scan_window_regex))
+    # If scan window is not custom set, extract it from the log file. DDA runs do not
+    # report a scan window, so leave it unset when the log line is absent.
+    if "scan_window" not in parameters:
+        parameters["scan_window"] = extract_cfg_parameter(lines, scan_window_regex, int)
     if "no-norm" in cmdline_dict:
         parameters["abundance_normalization_ions"] = "None"
     if "global-norm" in cmdline_dict:

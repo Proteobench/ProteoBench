@@ -723,6 +723,13 @@ def _load_alphadia(input_csv: str, input_csv_secondary: str = None) -> pd.DataFr
     )
 
     if not v1:
+        # The pivot keeps only genes for the Proteins field. Species suffixes are in pg.genes,
+        # but the contaminant prefix is on the accessions in pg.proteins.
+        if "pg.proteins" in input_data_frame.columns:
+            input_data_frame["genes"] = input_data_frame["genes"].str.cat(
+                input_data_frame["pg.proteins"].fillna(""), sep=";"
+            )
+
         # AlphaDIA v2: Rename columns first
         input_data_frame.rename(
             columns={

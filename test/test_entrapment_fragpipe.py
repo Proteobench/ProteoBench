@@ -112,6 +112,15 @@ class TestFragPipeSettings:
         assert "dia-quant-output" in info["datapoint_file_description"]
         assert info["params_file"] == "fragpipe.workflow"
 
+    def test_ionquant_combined_ion_is_rejected(self):
+        """Only FragDIA's combined_precursor.tsv has the Global Precursor Q Value the module tests."""
+        combined_ion = os.path.join(
+            os.path.dirname(__file__), "data", "quant", "quant_lfq_ion_DIA_AIF", "Fragpipe_combined_ion.tsv"
+        )
+        loaded = load_input_file(combined_ion, "FragPipe")
+        with pytest.raises(ValueError, match="Global Precursor Q Value"):
+            _parser().convert_to_standard_format(loaded)
+
 
 class TestFragDIAParsing:
     def test_standard_columns(self):

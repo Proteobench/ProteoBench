@@ -426,7 +426,7 @@ def _load_fragpipe(input_csv: str) -> pd.DataFrame:
 
     The ``Protein`` column is extended with the ``Mapped Proteins`` column so that species and
     contaminant flags of all proteins a peptide maps to are taken into account, in the same way as
-    for the FragPipe ``combined_ion.tsv`` input of the ion-level modules. The ProForma sequence is
+    for the FragPipe ``combined_ion.tsv`` input of the DDA ion modules. The ProForma sequence is
     built from ``Modified Sequence`` by the ``[modifications_parser]`` section of the parse settings.
 
     Decoy rows are removed first, as for the ion-level FragPipe input (see

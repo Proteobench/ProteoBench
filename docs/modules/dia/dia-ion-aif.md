@@ -120,8 +120,9 @@ expected log2 fold change per species — that difference is epsilon.
 
 :::{dropdown} FragPipe
 ProteoBench reads `combined_precursor.tsv` from the `dia-quant-output` folder of FragPipe 25
-(quantified by FragDIA), or `combined_ion.tsv` from FragPipe 24 and earlier, with
-`fragpipe.workflow` as the parameter file. For the FragPipe 25 setup, see the
+and later (quantified by FragDIA), with `fragpipe.workflow` as the parameter file. IonQuant's
+`combined_ion.tsv` is not accepted; for a FragPipe run quantified by DIA-NN, select "FragPipe (DIA-NN
+quant)". For the FragPipe 25 setup, see the
 [DIA Astral module](dia-ion-astral.md#tool-specific-setup).
 :::
 

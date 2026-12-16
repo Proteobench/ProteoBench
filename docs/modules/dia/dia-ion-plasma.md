@@ -201,18 +201,19 @@ settings as in DIA-PredLib: the precursor m/z range of the predicted library to 
 "Write calibrated mzML" in MSFragger unchecked, and `--minPepLen 8` in "Cmd line opts" under
 "FDR filter and report" in the Validation tab.
 
-The `combined_ion.tsv` file of FragPipe 24 and earlier is still accepted. From either file,
 ProteoBench reads `Peptide Sequence`, `Modified Sequence`, `Charge`, `Protein` — concatenated with
-`Mapped Proteins` — and the `<run> Intensity` columns. Rows whose `Is Decoy` is true (FragDIA
-writes decoys only with "Include decoys in reports" checked) or whose `Protein` starts with `rev_`
-are removed as decoys.
+`Mapped Proteins` — and the `<run> Intensity` columns of `combined_precursor.tsv`. The file must
+have the `Global Precursor Q Value` column, which only FragDIA writes, so IonQuant's
+`combined_ion.tsv` is not accepted; for a FragPipe run quantified by DIA-NN, select "FragPipe (DIA-NN
+quant)". Rows whose `Is Decoy` is true (FragDIA writes decoys only with
+"Include decoys in reports" checked) or whose `Protein` starts with `rev_` are removed as decoys.
 
 FragDIA writes modifications as UniMod accessions (e.g. `C(UniMod:4)`); ProteoBench rewrites them
-into the delta masses IonQuant writes (`C[57.0215]`), so both files give the same precursor ion for
-the same peptidoform. Acetyl, carbamidomethyl and oxidation are named in the precursor ions
-(`[Acetyl]-`, `C[Carbamidomethyl]`, `M[Oxidation]`). Pyro-Glu is not named: as for FragPipe 24 and
-earlier, its precursor ions carry the delta mass (`[-17.0265]-Q`, `[-18.0106]-E`). Any other UniMod
-accession is kept, written in lower case (e.g. `[unimod:21]`).
+into the delta masses IonQuant writes (`C[57.0215]`), so a peptidoform gets the same precursor ion
+as in the FragPipe results of the DDA ion modules. Acetyl, carbamidomethyl and oxidation are named
+in the precursor ions (`[Acetyl]-`, `C[Carbamidomethyl]`, `M[Oxidation]`). Pyro-Glu is not named:
+as in the DDA ion modules, its precursor ions carry the delta mass (`[-17.0265]-Q`,
+`[-18.0106]-E`). Any other UniMod accession is kept, written in lower case (e.g. `[unimod:21]`).
 :::
 
 :::{dropdown} FragPipe (DIA-NN quant)

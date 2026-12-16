@@ -395,17 +395,18 @@ def _load_sage(input_csv: str) -> pd.DataFrame:
 
 
 #: Column written by FragDIA's ``combined_precursor.tsv`` (FragPipe 25 and later, DIA) and never by
-#: IonQuant's ``combined_ion.tsv`` (FragPipe DDA, and FragPipe 24 and earlier for DIA).
+#: IonQuant's ``combined_ion.tsv`` (FragPipe DDA). The DIA FragPipe parse-settings TOMLs list it in
+#: their ``[mapper]``, so the DIA modules accept only ``combined_precursor.tsv``.
 _FRAGDIA_MARKER_COLUMN = "Global Precursor Q Value"
 
 #: UniMod accession -> delta-mass string IonQuant writes for the same modification in
 #: ``combined_ion.tsv``. IonQuant writes every delta mass with four decimals (``C[57.0215]``,
 #: ``n[42.0106]``), and FragPipe's default pyro-Glu variable modifications are -17.0265 (nQ) and
-#: -18.0106 (nE). FragDIA and IonQuant tables therefore give the same ProForma string for the same
-#: peptidoform. The FragPipe DIA parse-settings TOMLs name acetyl, carbamidomethyl and oxidation.
-#: They have no key for the four-decimal pyro-Glu masses, so pyro-Glu stays a delta mass
-#: (``[-17.0265]-Q...``), as it did for FragPipe 24 ``combined_ion.tsv`` files; naming it would change
-#: the precursor ions, and so the intermediate hash, of earlier FragPipe DIA submissions.
+#: -18.0106 (nE). A FragDIA (DIA) and an IonQuant (DDA) table therefore give the same ProForma string
+#: for the same peptidoform. The FragPipe DIA parse-settings TOMLs name acetyl, carbamidomethyl and
+#: oxidation, like the FragPipe DDA ion TOMLs. Like those, they have no key for the four-decimal
+#: pyro-Glu masses, so pyro-Glu stays a delta mass (``[-17.0265]-Q...``) in both. The DIA-NN TOMLs
+#: leave pyro-Glu unnamed as well (DIA-NN precursor ions carry ``[(unimod:28)]``).
 _FRAGDIA_UNIMOD_TO_IONQUANT_MASS = {
     "1": "42.0106",  # Acetyl, +42.010565
     "4": "57.0215",  # Carbamidomethyl, +57.021464
@@ -603,16 +604,21 @@ def _load_fragpipe(input_csv: str) -> pd.DataFrame:
     """
     Load a FragPipe quantification table.
 
-    Two layouts are accepted and told apart by their columns:
+    The DDA and DIA ion modules share this loader, and the two layouts are told apart by their
+    columns:
 
-    * IonQuant's ``combined_ion.tsv`` (FragPipe DDA, and FragPipe 24 and earlier for DIA) is loaded
-      as is.
+    * IonQuant's ``combined_ion.tsv`` (FragPipe DDA) is loaded as is.
     * FragDIA's ``combined_precursor.tsv`` from the ``dia-quant-output`` folder (FragPipe 25 and
       later for DIA) has a ``Global Precursor Q Value`` column. Its ``Modified Sequence`` column
       writes modifications as UniMod accessions (``C(UniMod:4)``, ``n(UniMod:1)``); they are rewritten
-      into IonQuant's delta-mass notation (``C[57.0215]``, ``n[42.0106]``), so one parse-settings TOML
-      reads both layouts and gives the same ProForma string for the same peptidoform. All other
-      columns are kept unchanged; missing intensities stay NaN.
+      into IonQuant's delta-mass notation (``C[57.0215]``, ``n[42.0106]``), which the
+      ``[modifications_parser]`` of the FragPipe TOMLs names, so FragPipe DDA and DIA results give
+      the same ProForma string for the same peptidoform. All other columns are kept unchanged;
+      missing intensities stay NaN.
+
+    The loader accepts either layout, and so do the DDA FragPipe TOMLs. The DIA FragPipe TOMLs list
+    ``Global Precursor Q Value`` in their ``[mapper]``, so the DIA modules accept only FragDIA's
+    ``combined_precursor.tsv`` and reject a ``combined_ion.tsv`` when the columns are validated.
 
     Decoy rows are removed from both layouts (see ``_fragpipe_decoy_mask``): FragDIA reports its
     decoys with ``fragdia.report-decoys=true``, and decoy proteins carry the species suffix of their

@@ -1,9 +1,12 @@
-# Reads FragDIA's combined_precursor.tsv (FragPipe 25+) and IonQuant's combined_ion.tsv (FragPipe 24 and earlier).
-# The loader rewrites FragDIA's UniMod tags into IonQuant's delta masses, so one [modifications_parser] serves both.
+# Reads FragDIA's combined_precursor.tsv from the dia-quant-output folder (FragPipe 25 and later).
+# IonQuant's combined_ion.tsv is not accepted: [mapper] requires "Global Precursor Q Value", which only FragDIA writes.
+# The loader (_load_fragpipe) drops decoy rows and rewrites FragDIA's UniMod tags into IonQuant's delta masses
+# (C(UniMod:4) -> C[57.0215], M(UniMod:35) -> M[15.9949]), which [modifications_parser] names.
 [mapper]
 "Peptide Sequence" = "Sequence"
 "Protein" = "Proteins" # For FragPipe outputs, we combine the values in "Proteins" and "Mapped Proteins"
 "Charge" = "Charge"
+"Global Precursor Q Value" = "Global Precursor Q Value" # Only in FragDIA's combined_precursor.tsv: a combined_ion.tsv upload stops here
 
 [condition_mapper]
 "11196_18-10-2025_16-34-01_20251016_IMP_RM_timsTOF_IO08_140SPD_HYEA_QC_B13_2uL_THIDSCI002_B-B13 Intensity" = "A"
@@ -54,6 +57,6 @@
 
 [upload_info]
 "datapoint_file" = "combined_precursor.tsv"
-"datapoint_file_description" = "Upload the `combined_precursor.tsv` file from the `dia-quant-output` folder of the FragPipe results (FragPipe 25 and later, quantified by FragDIA). The `combined_ion.tsv` file from FragPipe 24 and earlier is still accepted."
+"datapoint_file_description" = "Upload the `combined_precursor.tsv` file from the `dia-quant-output` folder of the FragPipe results (FragPipe 25 and later, quantified by FragDIA). IonQuant's `combined_ion.tsv` is not accepted. For a FragPipe run quantified by DIA-NN, select **FragPipe (DIA-NN quant)** instead."
 "params_file" = "fragpipe.workflow"
 "params_file_description" = "Upload the `fragpipe.workflow` file that FragPipe saves in the results folder."

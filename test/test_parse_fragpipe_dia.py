@@ -1,9 +1,10 @@
 """FragPipe DIA quantification tables in the DIA ion modules.
 
-FragPipe 25 quantifies DIA data with FragDIA and writes ``dia-quant-output/combined_precursor.tsv``;
-FragPipe 24 and earlier wrote IonQuant's ``combined_ion.tsv``. Both are uploaded as "FragPipe" and must
-parse in every DIA ion module. The FragDIA fixture is a trimmed copy of a real FragPipe 25.0
-(FragDIA 0.13.0) search of the ProteoBench DIA Astral data.
+FragPipe 25 quantifies DIA data with FragDIA and writes ``dia-quant-output/combined_precursor.tsv``,
+uploaded as "FragPipe". It must parse in every DIA ion module, and IonQuant's ``combined_ion.tsv`` must
+be rejected there. The DDA ion modules share the loader and keep reading ``combined_ion.tsv`` as before.
+The FragDIA fixture is a trimmed copy of a real FragPipe 25.0 (FragDIA 0.13.0) search of the
+ProteoBench DIA Astral data.
 """
 
 import hashlib
@@ -31,6 +32,7 @@ TEST_DIR = os.path.dirname(__file__)
 FRAGDIA_FIXTURE = os.path.join(
     TEST_DIR, "data", "quant", "quant_lfq_ion_DIA_Astral", "FragPipe_25_combined_precursor_sample.tsv"
 )
+# IonQuant's combined_ion.tsv of an AIF DIA run: the shared loader reads it, the DIA modules reject it.
 IONQUANT_DIA_FIXTURE = os.path.join(TEST_DIR, "data", "quant", "quant_lfq_ion_DIA_AIF", "Fragpipe_combined_ion.tsv")
 IONQUANT_DDA_FIXTURE = os.path.join(
     TEST_DIR, "data", "quant", "quant_lfq_ion_DDA_QExactive", "FragPipe_MSFragger_combined_ion.tsv"
@@ -213,7 +215,7 @@ class TestModificationConversion:
         names = _parser(module_id).modification_parser.modifications_mapper
         pyro_glu = {_FRAGDIA_UNIMOD_TO_IONQUANT_MASS["27"], _FRAGDIA_UNIMOD_TO_IONQUANT_MASS["28"]}
         assert set(_FRAGDIA_UNIMOD_TO_IONQUANT_MASS.values()) - pyro_glu <= set(names)
-        # No key for IonQuant's pyro-Glu masses: naming them would relabel FragPipe 24 precursors.
+        # No key for IonQuant's pyro-Glu masses, as in the FragPipe DDA ion TOMLs.
         assert not pyro_glu & set(names)
 
     @pytest.mark.parametrize("module_id", DIA_ION_MODULES)
@@ -226,15 +228,14 @@ class TestModificationConversion:
             ("n(UniMod:27)ETAPEK", "n[-18.0106]ETAPEK", "[-18.0106]-ETAPEK/2"),
         ],
     )
-    def test_pyro_glu_keeps_the_fragpipe_24_notation(self, module_id, fragdia, ionquant, proforma):
-        """FragDIA and IonQuant pyro-Glu give the precursor ion FragPipe 24 combined_ion.tsv files gave."""
+    def test_pyro_glu_reads_like_fragpipe_dda(self, module_id, fragdia, ionquant, proforma):
+        """FragDIA pyro-Glu in a DIA module gives the precursor ion IonQuant pyro-Glu gives in DDA."""
         dia = pd.DataFrame({"Modified Sequence": [fragdia], "Charge": [2]})
         dia["Modified Sequence"] = _normalize_fragdia_modified_sequences(dia["Modified Sequence"])
-        ion = pd.DataFrame({"Modified Sequence": [ionquant], "Charge": [2]})
-        parser = _parser(module_id).modification_parser
-        dia = parser.convert_to_proforma(dia, "ion")
-        ion = parser.convert_to_proforma(ion, "ion")
-        assert dia["precursor ion"].tolist() + ion["precursor ion"].tolist() == [proforma] * 2
+        dda = pd.DataFrame({"Modified Sequence": [ionquant], "Charge": [2]})
+        dia = _parser(module_id).modification_parser.convert_to_proforma(dia, "ion")
+        dda = _parser("quant_lfq_DDA_ion_QExactive").modification_parser.convert_to_proforma(dda, "ion")
+        assert dia["precursor ion"].tolist() + dda["precursor ion"].tolist() == [proforma] * 2
 
 
 class TestFragDIALoading:
@@ -326,13 +327,49 @@ class TestEveryDIAModule:
         assert not scores.generate_intermediate(standard, replicate_to_raw).empty
 
     @pytest.mark.parametrize("module_id", DIA_ION_MODULES)
-    def test_ionquant_combined_ion(self, module_id, tmp_path):
+    def test_ionquant_combined_ion_is_rejected(self, module_id, tmp_path):
+        """The DIA modules read only FragDIA's combined_precursor.tsv, even when the run names match."""
         table = _retarget_runs(pd.read_csv(IONQUANT_DIA_FIXTURE, sep="\t", low_memory=False), _module_runs(module_id))
         path = tmp_path / "combined_ion.tsv"
         table.to_csv(path, sep="\t", index=False)
-        parser = _parser(module_id)
-        standard, replicate_to_raw = parser.convert_to_standard_format(load_input_file(str(path), "FragPipe"))
-        _assert_parsed(standard, replicate_to_raw, parser)
+        loaded = load_input_file(str(path), "FragPipe")
+        with pytest.raises(ValueError, match="Global Precursor Q Value"):
+            _parser(module_id).convert_to_standard_format(loaded)
+
+    @pytest.mark.parametrize(
+        "module_id,fixture",
+        [(module_id, FRAGDIA_FIXTURE) for module_id in DIA_ION_MODULES]
+        + [("quant_lfq_DDA_ion_QExactive", IONQUANT_DDA_FIXTURE)],
+    )
+    def test_pyro_glu_precursors_end_to_end(self, module_id, fixture, tmp_path):
+        """Pyro-Glu rows keep the delta mass from file to precursor ion, in FragDIA (DIA) and IonQuant (DDA) files."""
+        raw = pd.read_csv(fixture, sep="\t", low_memory=False)
+        source = raw[
+            ~raw["Modified Sequence"].str.contains(r"[\[(]")
+            & raw["Protein"].str.endswith("_HUMAN")
+            & raw["Mapped Proteins"].isna()
+        ].iloc[0]
+        fragdia = fixture == FRAGDIA_FIXTURE
+        tags = (
+            (("n(UniMod:28)", "Q"), ("n(UniMod:27)", "E")) if fragdia else (("n[-17.0265]", "Q"), ("n[-18.0106]", "E"))
+        )
+        rows = []
+        for tag, residue in tags:
+            row = source.copy()
+            row["Peptide Sequence"] = residue + source["Peptide Sequence"][1:]
+            row["Modified Sequence"] = tag + row["Peptide Sequence"]
+            rows.append(row)
+        table = pd.concat([raw, pd.DataFrame(rows)], ignore_index=True)
+        if fragdia:
+            table = _retarget_runs(table, _module_runs(module_id))
+        path = tmp_path / ("combined_precursor.tsv" if fragdia else "combined_ion.tsv")
+        table.to_csv(path, sep="\t", index=False)
+        standard, _ = _parser(module_id).convert_to_standard_format(load_input_file(str(path), "FragPipe"))
+        precursors = set(standard["precursor ion"])
+        rest, charge = source["Peptide Sequence"][1:], source["Charge"]
+        assert f"[-17.0265]-Q{rest}/{charge}" in precursors
+        assert f"[-18.0106]-E{rest}/{charge}" in precursors
+        assert not any("pyro" in precursor for precursor in precursors)
 
     @pytest.mark.parametrize("module_id", DIATRACER_MODULES)
     def test_fragdia_diatracer_run_names(self, module_id, tmp_path):
@@ -372,7 +409,12 @@ class TestDiannDiaTracerRunNames:
 
 
 class TestIonQuantRegression:
-    """combined_ion.tsv (FragPipe 24 and earlier, and FragPipe DDA) loads and parses exactly as before."""
+    """IonQuant's combined_ion.tsv loads as before, and parses as before in the DDA QExactive module."""
+
+    @pytest.mark.parametrize("module_id", ["quant_lfq_DDA_ion_QExactive", "quant_lfq_DDA_ion_Astral"])
+    def test_dda_ion_modules_do_not_require_the_fragdia_column(self, module_id):
+        """Only the DIA FragPipe TOMLs require Global Precursor Q Value; DDA keeps reading combined_ion.tsv."""
+        assert "Global Precursor Q Value" not in _parser(module_id).mapper
 
     @pytest.mark.parametrize("path", [IONQUANT_DIA_FIXTURE, IONQUANT_DDA_FIXTURE])
     def test_loader_output_unchanged(self, path):
@@ -381,13 +423,6 @@ class TestIonQuantRegression:
     @pytest.mark.parametrize(
         "module_id,path,n_rows,n_precursors,digest",
         [
-            (
-                "quant_lfq_DIA_ion_AIF",
-                IONQUANT_DIA_FIXTURE,
-                7510,
-                2048,
-                "608d40f0c7805ff298bc3b98c2c94aed0361a964",
-            ),
             (
                 "quant_lfq_DDA_ion_QExactive",
                 IONQUANT_DDA_FIXTURE,
@@ -409,40 +444,6 @@ class TestIonQuantRegression:
             .to_csv(index=False, lineterminator="\n")
         )
         assert hashlib.sha1(key.encode()).hexdigest() == digest
-
-    @pytest.mark.parametrize(
-        "module_id",
-        [
-            "quant_lfq_DIA_ion_AIF",
-            "quant_lfq_DIA_ion_Astral",
-            "quant_lfq_DIA_ion_diaPASEF",
-            "quant_lfq_DIA_ion_ZenoTOF",
-        ],
-    )
-    def test_pyro_glu_precursors_unchanged(self, module_id, tmp_path):
-        """FragPipe 24 pyro-Glu precursors keep their delta-mass label, and so their intermediate hash."""
-        raw = pd.read_csv(IONQUANT_DIA_FIXTURE, sep="\t", low_memory=False)
-        source = raw[
-            ~raw["Modified Sequence"].str.contains("[", regex=False)
-            & raw["Protein"].str.endswith("_HUMAN")
-            & raw["Mapped Proteins"].isna()
-        ].iloc[0]
-        rows = []
-        for modification, residue in (("n[-17.0265]", "Q"), ("n[-18.0106]", "E")):
-            row = source.copy()
-            row["Peptide Sequence"] = residue + source["Peptide Sequence"][1:]
-            row["Modified Sequence"] = modification + row["Peptide Sequence"]
-            rows.append(row)
-        table = _retarget_runs(pd.concat([raw, pd.DataFrame(rows)], ignore_index=True), _module_runs(module_id))
-        path = tmp_path / "combined_ion.tsv"
-        table.to_csv(path, sep="\t", index=False)
-        standard, _ = _parser(module_id).convert_to_standard_format(load_input_file(str(path), "FragPipe"))
-        precursors = set(standard["precursor ion"])
-        charge = source["Charge"]
-        # The labels the parser gave these rows before FragDIA support.
-        assert f"[-17.0265]-Q{source['Peptide Sequence'][1:]}/{charge}" in precursors
-        assert f"[-18.0106]-E{source['Peptide Sequence'][1:]}/{charge}" in precursors
-        assert not any("pyro" in precursor for precursor in precursors)
 
 
 def _add_decoys(df, n=40, flag_column=True):

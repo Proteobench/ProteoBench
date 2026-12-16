@@ -394,9 +394,233 @@ def _load_sage(input_csv: str) -> pd.DataFrame:
     return df
 
 
+#: Column written by FragDIA's ``combined_precursor.tsv`` (FragPipe 25 and later, DIA) and never by
+#: IonQuant's ``combined_ion.tsv`` (FragPipe DDA, and FragPipe 24 and earlier for DIA).
+_FRAGDIA_MARKER_COLUMN = "Global Precursor Q Value"
+
+#: UniMod accession -> delta-mass string IonQuant writes for the same modification in
+#: ``combined_ion.tsv``. IonQuant writes every delta mass with four decimals (``C[57.0215]``,
+#: ``n[42.0106]``), and FragPipe's default pyro-Glu variable modifications are -17.0265 (nQ) and
+#: -18.0106 (nE). FragDIA and IonQuant tables therefore give the same ProForma string for the same
+#: peptidoform. The FragPipe DIA parse-settings TOMLs name acetyl, carbamidomethyl and oxidation.
+#: They have no key for the four-decimal pyro-Glu masses, so pyro-Glu stays a delta mass
+#: (``[-17.0265]-Q...``), as it did for FragPipe 24 ``combined_ion.tsv`` files; naming it would change
+#: the precursor ions, and so the intermediate hash, of earlier FragPipe DIA submissions.
+_FRAGDIA_UNIMOD_TO_IONQUANT_MASS = {
+    "1": "42.0106",  # Acetyl, +42.010565
+    "4": "57.0215",  # Carbamidomethyl, +57.021464
+    "27": "-18.0106",  # Glu->pyro-Glu, -18.010565
+    "28": "-17.0265",  # Gln->pyro-Glu, -17.026549
+    "35": "15.9949",  # Oxidation, +15.994915
+}
+
+#: A FragDIA modification: an optional terminus marker (``n``/``c``) and a parenthesised tag.
+_FRAGDIA_MODIFICATION = re.compile(r"(?P<terminus>[nc]?)\((?P<tag>[^()]*)\)")
+_UNIMOD_TAG = re.compile(r"^unimod:(?P<accession>\d+)$", re.IGNORECASE)
+_MASS_TAG = re.compile(r"^[+-]?\d+(?:\.\d+)?$")
+
+
+def _is_fragdia_precursor_table(input_data_frame: pd.DataFrame) -> bool:
+    """
+    Tell whether a FragPipe table is FragDIA's ``combined_precursor.tsv``.
+
+    Parameters
+    ----------
+    input_data_frame : pd.DataFrame
+        The loaded FragPipe table.
+
+    Returns
+    -------
+    bool
+        True for FragDIA's ``combined_precursor.tsv`` (FragPipe 25 and later, DIA), False for
+        IonQuant's ``combined_ion.tsv``.
+    """
+    return _FRAGDIA_MARKER_COLUMN in input_data_frame.columns
+
+
+def _fragdia_to_ionquant_modified_sequence(modified_sequence: str, unknown_accessions: set) -> str:
+    """
+    Rewrite one FragDIA modified sequence into IonQuant's delta-mass notation.
+
+    ``AAC(UniMod:4)M(UniMod:35)K`` becomes ``AAC[57.0215]M[15.9949]K`` and the N-terminal acetyl
+    ``n(UniMod:1)AAK`` (or ``(UniMod:1)AAK``, as earlier FragDIA builds wrote it) becomes
+    ``n[42.0106]AAK``. A numeric tag such as ``(+79.9663)`` becomes ``[79.9663]``. A UniMod accession
+    without an entry in ``_FRAGDIA_UNIMOD_TO_IONQUANT_MASS`` is kept as the ProForma accession
+    ``[UNIMOD:<id>]`` and recorded in ``unknown_accessions``; any other tag is kept unchanged in
+    brackets, so no modification is dropped.
+
+    Parameters
+    ----------
+    modified_sequence : str
+        The ``Modified Sequence`` value from FragDIA's ``combined_precursor.tsv``.
+    unknown_accessions : set
+        Collects the UniMod accessions (as ``UNIMOD:<id>`` strings) that have no IonQuant mass.
+
+    Returns
+    -------
+    str
+        The modified sequence in IonQuant's notation.
+    """
+
+    def _replace(match: re.Match) -> str:
+        """
+        Convert one FragDIA modification match into IonQuant's bracket notation.
+
+        Parameters
+        ----------
+        match : re.Match
+            A match of ``_FRAGDIA_MODIFICATION``.
+
+        Returns
+        -------
+        str
+            The terminus marker, if any, followed by the bracketed mass or accession.
+        """
+        terminus = match.group("terminus")
+        if not terminus and match.start() == 0:
+            # A tag before the first residue can only be an N-terminal modification.
+            terminus = "n"
+        tag = match.group("tag").strip()
+        unimod = _UNIMOD_TAG.match(tag)
+        if unimod:
+            accession = unimod.group("accession")
+            if accession in _FRAGDIA_UNIMOD_TO_IONQUANT_MASS:
+                tag = _FRAGDIA_UNIMOD_TO_IONQUANT_MASS[accession]
+            else:
+                tag = f"UNIMOD:{accession}"
+                unknown_accessions.add(tag)
+        elif _MASS_TAG.match(tag):
+            tag = tag.lstrip("+")
+        return f"{terminus}[{tag}]"
+
+    return _FRAGDIA_MODIFICATION.sub(_replace, modified_sequence)
+
+
+def _normalize_fragdia_modified_sequences(modified_sequences: pd.Series) -> pd.Series:
+    """
+    Rewrite FragDIA's ``Modified Sequence`` column into IonQuant's delta-mass notation.
+
+    Each distinct sequence is converted once with ``_fragdia_to_ionquant_modified_sequence``; missing
+    values stay missing. UniMod accessions without an IonQuant mass are kept as ``[UNIMOD:<id>]``
+    and reported in one ``UserWarning``. The accession is kept rather than raising an error because it
+    is valid ProForma and drops nothing, so the submission still scores. Python callers (scripts,
+    notebooks, ``make_submission``) see the warning, but the web interface does not display Python
+    warnings, so a web upload only writes it to the server log; the accession itself stays visible
+    in the precursor ions of the intermediate file. There it is written in lower case
+    (``[unimod:<id>]``), because the ``[modifications_parser]`` lower-cases every bracketed tag.
+
+    Parameters
+    ----------
+    modified_sequences : pd.Series
+        The ``Modified Sequence`` column of FragDIA's ``combined_precursor.tsv``.
+
+    Returns
+    -------
+    pd.Series
+        The column in IonQuant's notation, with the same index.
+    """
+    unknown_accessions = set()
+    converted = {
+        sequence: _fragdia_to_ionquant_modified_sequence(sequence, unknown_accessions)
+        for sequence in modified_sequences.dropna().unique()
+    }
+    if unknown_accessions:
+        accessions = sorted(unknown_accessions)
+        warnings.warn(
+            "FragPipe combined_precursor.tsv contains modification(s) "
+            f"{', '.join(accessions)} that ProteoBench has no name for. They are kept as ProForma UniMod "
+            f"accessions, written in lower case in the precursor ions (e.g. [{accessions[0].lower()}])."
+        )
+    return modified_sequences.map(converted)
+
+
+#: Column FragDIA adds to ``combined_precursor.tsv`` when it reports decoys (``fragdia.report-decoys=true``).
+_FRAGDIA_DECOY_COLUMN = "Is Decoy"
+
+#: FragPipe's default decoy tag (``database.decoy-tag``). FragDIA names the decoys it generates
+#: ``rev_<target protein>``, and a FASTA decoy keeps its ``rev_`` entry name in IonQuant's ``combined_ion.tsv``.
+_FRAGPIPE_DECOY_PREFIX = "rev_"
+
+#: Text values of a decoy flag column that mean "decoy".
+_DECOY_FLAG_TRUE_VALUES = frozenset({"true", "t", "yes", "y", "1", "1.0"})
+
+
+def _decoy_flags_to_bool(flags: pd.Series) -> pd.Series:
+    """
+    Read a decoy flag column as booleans.
+
+    FragDIA writes ``true``/``false``, which pandas reads as a boolean column. A column that also
+    holds missing values, numbers or other spellings is read conservatively: only ``true``, ``t``,
+    ``yes``, ``y`` and ``1`` (any case) and non-zero numbers count as decoys; missing values do not.
+
+    Parameters
+    ----------
+    flags : pd.Series
+        The decoy flag column.
+
+    Returns
+    -------
+    pd.Series
+        True for decoy rows, with the same index.
+    """
+    if pd.api.types.is_bool_dtype(flags):
+        return flags.fillna(False).astype(bool)
+    if pd.api.types.is_numeric_dtype(flags):
+        return flags.fillna(0) != 0
+    return flags.astype(str).str.strip().str.lower().isin(_DECOY_FLAG_TRUE_VALUES)
+
+
+def _fragpipe_decoy_mask(input_data_frame: pd.DataFrame) -> pd.Series:
+    """
+    Flag the decoy rows of a FragPipe quantification table.
+
+    A row is a decoy when FragDIA's ``Is Decoy`` column is true or when its ``Protein`` starts with
+    FragPipe's default decoy tag ``rev_``. FragDIA writes decoys only with ``fragdia.report-decoys=true``,
+    which also adds the ``Is Decoy`` column, and names them ``rev_<target protein>``. IonQuant's
+    ``combined_ion.tsv`` and ``combined_modified_peptide.tsv`` hold no decoys unless Philosopher was
+    told to report them (``phi-report.print-decoys=true``); their ``Protein`` then starts with the decoy
+    tag. Only ``Protein`` is checked, not ``Mapped Proteins``, so a target peptide that also maps to a
+    decoy entry is kept. The ion loader (``_load_fragpipe``) and the peptidoform loader
+    (``parse_peptidoform._load_fragpipe``) both use this mask.
+
+    Parameters
+    ----------
+    input_data_frame : pd.DataFrame
+        The FragPipe table as read from disk, before ``Mapped Proteins`` is appended to ``Protein``.
+
+    Returns
+    -------
+    pd.Series
+        True for decoy rows, with the same index.
+    """
+    is_decoy = input_data_frame["Protein"].astype(str).str.startswith(_FRAGPIPE_DECOY_PREFIX)
+    if _FRAGDIA_DECOY_COLUMN in input_data_frame.columns:
+        is_decoy = is_decoy | _decoy_flags_to_bool(input_data_frame[_FRAGDIA_DECOY_COLUMN])
+    return is_decoy
+
+
 def _load_fragpipe(input_csv: str) -> pd.DataFrame:
     """
-    Load a FragPipe output file.
+    Load a FragPipe quantification table.
+
+    Two layouts are accepted and told apart by their columns:
+
+    * IonQuant's ``combined_ion.tsv`` (FragPipe DDA, and FragPipe 24 and earlier for DIA) is loaded
+      as is.
+    * FragDIA's ``combined_precursor.tsv`` from the ``dia-quant-output`` folder (FragPipe 25 and
+      later for DIA) has a ``Global Precursor Q Value`` column. Its ``Modified Sequence`` column
+      writes modifications as UniMod accessions (``C(UniMod:4)``, ``n(UniMod:1)``); they are rewritten
+      into IonQuant's delta-mass notation (``C[57.0215]``, ``n[42.0106]``), so one parse-settings TOML
+      reads both layouts and gives the same ProForma string for the same peptidoform. All other
+      columns are kept unchanged; missing intensities stay NaN.
+
+    Decoy rows are removed from both layouts (see ``_fragpipe_decoy_mask``): FragDIA reports its
+    decoys with ``fragdia.report-decoys=true``, and decoy proteins carry the species suffix of their
+    target, so they must not reach scoring. A table without decoys, the default output of both
+    tools, is returned with all its rows and its original index.
+
+    In both layouts the ``Mapped Proteins`` are appended to ``Protein`` (comma separated), so species
+    and contaminant flags are found in all proteins a peptide maps to.
 
     Parameters
     ----------
@@ -409,6 +633,13 @@ def _load_fragpipe(input_csv: str) -> pd.DataFrame:
         The loaded dataframe.
     """
     input_data_frame = pd.read_csv(input_csv, low_memory=False, sep="\t")
+    is_decoy = _fragpipe_decoy_mask(input_data_frame)
+    if is_decoy.any():
+        input_data_frame = input_data_frame.loc[~is_decoy].reset_index(drop=True)
+    if _is_fragdia_precursor_table(input_data_frame):
+        input_data_frame["Modified Sequence"] = _normalize_fragdia_modified_sequences(
+            input_data_frame["Modified Sequence"]
+        )
     input_data_frame["Protein"] = input_data_frame["Protein"] + "," + input_data_frame["Mapped Proteins"].fillna("")
     return input_data_frame
 

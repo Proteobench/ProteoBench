@@ -1,35 +1,37 @@
+# Reads FragDIA's combined_precursor.tsv (FragPipe 25+) and IonQuant's combined_ion.tsv (FragPipe 24 and earlier).
+# The loader rewrites FragDIA's UniMod tags into IonQuant's delta masses, so one [modifications_parser] serves both.
 [mapper]
 "Peptide Sequence" = "Sequence"
 "Protein" = "Proteins" # For FragPipe outputs, we combine the values in "Proteins" and "Mapped Proteins"
 "Charge" = "Charge"
 
 [condition_mapper]
-"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEA_QC_B13_2uL" = "A"
-"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEA_QC_B14_2uL" = "A"
-"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEA_QC_B15_2uL" = "A"
-"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEA_QC_B17_2uL" = "A"
-"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEA_QC_B18_2uL" = "A"
-"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEA_QC_B20_2uL" = "A"
-"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEB_QC_O2_2uL" = "B"
-"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEB_QC_O3_2uL" = "B"
-"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEB_QC_O5_2uL" = "B"
-"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEB_QC_O6_2uL" = "B"
-"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEB_QC_O7_2uL" = "B"
-"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEB_QC_O8_2uL" = "B"
+"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEA_QC_B13_2uL Intensity" = "A"
+"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEA_QC_B14_2uL Intensity" = "A"
+"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEA_QC_B15_2uL Intensity" = "A"
+"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEA_QC_B17_2uL Intensity" = "A"
+"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEA_QC_B18_2uL Intensity" = "A"
+"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEA_QC_B20_2uL Intensity" = "A"
+"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEB_QC_O2_2uL Intensity" = "B"
+"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEB_QC_O3_2uL Intensity" = "B"
+"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEB_QC_O5_2uL Intensity" = "B"
+"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEB_QC_O6_2uL Intensity" = "B"
+"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEB_QC_O7_2uL Intensity" = "B"
+"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEB_QC_O8_2uL Intensity" = "B"
 
 [run_mapper]
-"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEA_QC_B13_2uL" = "HYEA_QC_B13"
-"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEA_QC_B14_2uL" = "HYEA_QC_B14"
-"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEA_QC_B15_2uL" = "HYEA_QC_B15"
-"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEA_QC_B17_2uL" = "HYEA_QC_B17"
-"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEA_QC_B18_2uL" = "HYEA_QC_B18"
-"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEA_QC_B20_2uL" = "HYEA_QC_B20"
-"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEB_QC_O2_2uL" = "HYEB_QC_O2"
-"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEB_QC_O3_2uL" = "HYEB_QC_O3"
-"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEB_QC_O5_2uL" = "HYEB_QC_O5"
-"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEB_QC_O6_2uL" = "HYEB_QC_O6"
-"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEB_QC_O7_2uL" = "HYEB_QC_O7"
-"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEB_QC_O8_2uL" = "HYEB_QC_O8"
+"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEA_QC_B13_2uL Intensity" = "HYEA_QC_B13"
+"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEA_QC_B14_2uL Intensity" = "HYEA_QC_B14"
+"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEA_QC_B15_2uL Intensity" = "HYEA_QC_B15"
+"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEA_QC_B17_2uL Intensity" = "HYEA_QC_B17"
+"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEA_QC_B18_2uL Intensity" = "HYEA_QC_B18"
+"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEA_QC_B20_2uL Intensity" = "HYEA_QC_B20"
+"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEB_QC_O2_2uL Intensity" = "HYEB_QC_O2"
+"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEB_QC_O3_2uL Intensity" = "HYEB_QC_O3"
+"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEB_QC_O5_2uL Intensity" = "HYEB_QC_O5"
+"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEB_QC_O6_2uL Intensity" = "HYEB_QC_O6"
+"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEB_QC_O7_2uL Intensity" = "HYEB_QC_O7"
+"20251014_LSMBO_CC_Astral_IO08_140SPD_HYEB_QC_O8_2uL Intensity" = "HYEB_QC_O8"
 
 [species_mapper]
 "_YEAST" = "YEAST"
@@ -49,7 +51,7 @@
 "decoy_flag" = false
 
 [upload_info]
-"datapoint_file" = "combined_ion.tsv"
-"datapoint_file_description" = "Upload the FragPipe `combined_ion.tsv` file from the DIA search output folder."
+"datapoint_file" = "combined_precursor.tsv"
+"datapoint_file_description" = "Upload the `combined_precursor.tsv` file from the `dia-quant-output` folder of the FragPipe results (FragPipe 25 and later, quantified by FragDIA). The `combined_ion.tsv` file from FragPipe 24 and earlier is still accepted."
 "params_file" = "fragpipe.workflow"
-"params_file_description" = "Upload the FragPipe workflow file (`.workflow`)."
+"params_file_description" = "Upload the `fragpipe.workflow` file that FragPipe saves in the results folder."

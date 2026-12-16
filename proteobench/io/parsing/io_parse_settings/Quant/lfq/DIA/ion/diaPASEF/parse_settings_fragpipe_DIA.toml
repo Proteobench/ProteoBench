@@ -1,3 +1,5 @@
+# Reads FragDIA's combined_precursor.tsv (FragPipe 25+) and IonQuant's combined_ion.tsv (FragPipe 24 and earlier).
+# The loader rewrites FragDIA's UniMod tags into IonQuant's delta masses, so one [modifications_parser] serves both.
 [mapper]
 "Peptide Sequence" = "Sequence"
 "Protein" = "Proteins" # For FragPipe outputs, we combine the values in "Proteins" and "Mapped Proteins"
@@ -35,9 +37,11 @@
 [general]
 "contaminant_flag" = "Cont_"
 "decoy_flag" = false
+# diaTracer-converted runs (<run>_diatracer.mzML) give "<run>_diatracer Intensity" columns: match them to the raw-file names.
+"run_name_cleanup" = "_diatracer(?= Intensity$)"
 
 [upload_info]
-"datapoint_file" = "combined_ion.tsv"
-"datapoint_file_description" = "Upload the FragPipe `combined_ion.tsv` file from the DIA search output folder."
+"datapoint_file" = "combined_precursor.tsv"
+"datapoint_file_description" = "Upload the `combined_precursor.tsv` file from the `dia-quant-output` folder of the FragPipe results (FragPipe 25 and later, quantified by FragDIA). The `combined_ion.tsv` file from FragPipe 24 and earlier is still accepted."
 "params_file" = "fragpipe.workflow"
-"params_file_description" = "Upload the FragPipe workflow file (`.workflow`)."
+"params_file_description" = "Upload the `fragpipe.workflow` file that FragPipe saves in the results folder."

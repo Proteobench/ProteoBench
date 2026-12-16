@@ -10,6 +10,8 @@ from typing import Dict
 
 import pandas as pd
 
+from proteobench.io.parsing.parse_ion import _fragpipe_decoy_mask
+
 
 def load_input_file(input_csv: str, input_format: str) -> pd.DataFrame:
     """
@@ -20,7 +22,7 @@ def load_input_file(input_csv: str, input_format: str) -> pd.DataFrame:
     input_csv : str
         The path to the CSV file.
     input_format : str
-        The format of the input file (e.g., "WOMBAT", "Custom").
+        The format of the input file (e.g., "FragPipe", "WOMBAT", "Custom").
 
     Returns
     -------
@@ -418,7 +420,41 @@ def _load_peaks(input_csv: str) -> pd.DataFrame:
     return input_data_frame
 
 
+def _load_fragpipe(input_csv: str) -> pd.DataFrame:
+    """
+    Load a FragPipe (IonQuant) ``combined_modified_peptide.tsv`` file.
+
+    The ``Protein`` column is extended with the ``Mapped Proteins`` column so that species and
+    contaminant flags of all proteins a peptide maps to are taken into account, in the same way as
+    for the FragPipe ``combined_ion.tsv`` input of the ion-level modules. The ProForma sequence is
+    built from ``Modified Sequence`` by the ``[modifications_parser]`` section of the parse settings.
+
+    Decoy rows are removed first, as for the ion-level FragPipe input (see
+    ``parse_ion._fragpipe_decoy_mask``). IonQuant writes decoys only when Philosopher reports them
+    (``phi-report.print-decoys=true``); their ``Protein`` starts with ``rev_`` but keeps the species
+    suffix of the target, so they must not reach scoring. A table without decoys, the default
+    output, is returned with all its rows and its original index.
+
+    Parameters
+    ----------
+    input_csv : str
+        The path to the FragPipe ``combined_modified_peptide.tsv`` file.
+
+    Returns
+    -------
+    pd.DataFrame
+        The loaded dataframe.
+    """
+    input_data_frame = pd.read_csv(input_csv, low_memory=False, sep="\t")
+    is_decoy = _fragpipe_decoy_mask(input_data_frame)
+    if is_decoy.any():
+        input_data_frame = input_data_frame.loc[~is_decoy].reset_index(drop=True)
+    input_data_frame["Protein"] = input_data_frame["Protein"] + "," + input_data_frame["Mapped Proteins"].fillna("")
+    return input_data_frame
+
+
 _LOAD_FUNCTIONS = {
+    "FragPipe": _load_fragpipe,
     "Proteome Discoverer": _load_proteome_discoverer,
     "WOMBAT": _load_wombat,
     "Custom": _load_custom,

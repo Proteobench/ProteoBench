@@ -752,7 +752,7 @@ class EntrapmentPlotGenerator(PlotGeneratorBase):
             "AlphaPept": "#cc6777",
             "ProlineStudio": "#ddcc77",
             "MSAngel": "#147733",
-            "FragPipe": "#342288",
+            "FragPipe": "#FF0000",
             "i2MassChroQ": "#aa4599",
             "Sage": "#671100",
             "WOMBAT": "#44aa9a",

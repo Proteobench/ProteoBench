@@ -41,6 +41,7 @@ from proteobench.io.params.msaid import extract_params as extract_params_msaid
 from proteobench.io.params.msangel import extract_params as extract_params_msangel
 from proteobench.io.params.peaks import extract_params as extract_params_peaks
 from proteobench.io.params.proline import extract_params as extract_params_proline
+from proteobench.io.params.mumdia import extract_params as extract_params_mumdia
 from proteobench.io.params.quantms import extract_params as extract_params_quantms
 from proteobench.io.params.sage import extract_params as extract_params_sage
 from proteobench.io.params.spectronaut import (
@@ -98,6 +99,7 @@ class QuantModule:
         "Proteome Discoverer": extract_params_spectronaut,
         "quantms": extract_params_quantms,
         "MetaMorpheus": extract_params_metamorpheus,
+        "MuMDIA": extract_params_mumdia,
     }
 
     def __init__(

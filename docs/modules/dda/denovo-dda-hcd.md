@@ -203,18 +203,22 @@ your results.
 | AdaNovo | `*.mzTab` | `*.yaml` |
 | Casanovo | `*.mztab` | `*.yaml` |
 | ContraNovo | `*.mztab` | `*.yaml` |
+| Custom | `*.csv` | — |
 | DeepNovo | `*.tab` | — |
+| FragPipe (FragNovo) | `<run>.denovo.tsv` | `fragpipe.workflow` |
 | InstaNovo | `*.csv` | `*.yaml` |
 | NovoB | `*.csv` | — |
+| PEAKS | `*.csv` | — |
 | PepNet | `*.tsv` | — |
 | Pi-HelixNovo | `*.tsv` | `*.yaml` |
 | Pi-PrimeNovo | `*.tsv` | `*.yaml` |
 | PointNovo | `*.csv` | — |
 | SMSNet | `results + results_prob (2 files)` | — |
 
-PepNet, DeepNovo, PointNovo, NovoB, and SMSNet don't have an easily parsable configuration file, so
-no parameter file is required for them; fill in the `Comments for submission` field as completely
-as possible instead.
+No parameter file is required for the tools marked — in the table. PepNet, DeepNovo, PointNovo,
+NovoB, and SMSNet don't have an easily parsable configuration file, and ProteoBench does not parse
+a parameter file for PEAKS or the Custom format in this module. For these tools, fill in the
+`Comments for submission` field as completely as possible instead.
 
 Expand a tool below for setup details. All tools use the same
 [ground-truth MGF file](https://proteobench.cubimed.rub.de/raws/DeNovo-HCD/) — do not rename the
@@ -253,6 +257,33 @@ From the `.tab` file, ProteoBench reads `scan` (spectrum ID), `output_seq` (pred
 `output_score`, and `aa_score` (precision-coverage curve support for the latter two is not yet
 implemented). DeepNovo's special tokens for modified residues (`Cmod`, `Mmod`, `Nmod`, `Qmod`) are
 converted to ProForma automatically.
+:::
+
+:::{dropdown} FragPipe (FragNovo)
+FragNovo is the *de novo* sequencing engine of FragPipe 25.
+
+1. Convert the ground-truth MGF to mzML, e.g. with msconvert. With MSFragger turned off, FragPipe
+   25.0 passes FragNovo a `<name>_uncalibrated.mzML` file for any input that is not mzML, so
+   FragNovo needs an mzML input here.
+2. Load the mzML file in FragPipe as DDA data.
+3. Enable FragNovo and turn off the other steps (MSFragger, validation, quantification).
+4. In FragNovo, use the DDA model with the built-in weights, a precursor mass tolerance of 20 ppm,
+   and an isotope error range of 0 to 1. Leave "Use RT" off: it needs a retention-time
+   calibration from MSBooster, which does not run without MSFragger.
+5. Upload `<run>.denovo.tsv` from the `FragNovo` folder of the results for scoring, and the
+   `fragpipe.workflow` file that FragPipe saves in the results folder for public submission.
+
+FragNovo writes up to five candidates per spectrum; ProteoBench evaluates the top-ranked one
+(`candidate_rank` 1), and a spectrum with no candidate counts as unpredicted. From
+`<run>.denovo.tsv`, ProteoBench reads `spectrum_id` (from `scan=<number>` in the MGF title, or
+from `index=<number>`, the spectrum position msconvert writes), `prediction`, `score`, and
+`AA_post_score` (amino-acid scores). FragNovo's mass-delta modifications (e.g. `C[57.0215]`,
+`n[42.0106]`) are converted to ProForma automatically.
+
+From `fragpipe.workflow`, ProteoBench reports the FragPipe version, the checkpoint as
+`FragNovo <version> (<model> model, built-in weights)`, the precursor mass tolerance, the isotope
+error range, and the peptide length range. FragPipe gives FragNovo the peptide length range of the
+MSFragger tab ("Peptide length"), so ProteoBench reads it from MSFragger's settings.
 :::
 
 :::{dropdown} InstaNovo

@@ -148,10 +148,11 @@ and submit them for public review.
 | Tool | Input file | Parameter file |
 |---|---|---|
 | AlphaDIA | `precursors.parquet/.tsv (v2+) or precursor.matrix.tsv + precursors.tsv (v1)` | `log_alphadia.txt` |
-| MuMDIA | `precursors.tsv` | `experiment_manifest.json` |
 | Custom | `custom_input.tsv` | — |
 | DIA-NN | `report.tsv or report.parquet` | `report.log.txt` |
+| FragPipe | `combined_precursor.tsv` | `fragpipe.workflow` |
 | FragPipe (DIA-NN quant) | `report.tsv or report.parquet` | `fragpipe.workflow` |
+| MuMDIA | `precursors.tsv` | `experiment_manifest.json` |
 | PEAKS | `lfq.features.csv` | `*.txt` |
 | Spectronaut | `*.tsv` | `ExperimentSetupOverview.txt` |
 
@@ -182,13 +183,49 @@ Expand a tool below for setup details.
    IDs, and intensity columns.
 :::
 
+:::{dropdown} FragPipe
+In FragPipe 25, FragDIA is the default DIA quantification engine and DIA-NN is no longer bundled.
+
+1. Load the built-in DIA-PredLib workflow. FragCast predicts a spectral library from the whole
+   FASTA, and FragDIA searches and quantifies the runs with two-pass library refinement.
+2. After importing `.d` files, assign experiments "by File Name".
+3. **Do not add contaminants when adding decoys to the database.**
+4. Upload `combined_precursor.tsv` from the `dia-quant-output` folder for scoring, and the
+   `fragpipe.workflow` file that FragPipe saves in the results folder for public submission.
+
+To predict the library with transfer learning instead, load the built-in DIA-TL-PredLib_Phospho
+workflow and remove phosphorylation from it: uncheck the STY +79.96633 variable modification in
+MSFragger, clear "Target modifications" in FragDIA, turn off PTMProphet, and check "Mass defect
+filter" in diaTracer (on in DIA-PredLib; the phospho workflow turns it off). Then set three more
+settings as in DIA-PredLib: the precursor m/z range of the predicted library to 300–1800,
+"Write calibrated mzML" in MSFragger unchecked, and `--minPepLen 8` in "Cmd line opts" under
+"FDR filter and report" in the Validation tab.
+
+The `combined_ion.tsv` file of FragPipe 24 and earlier is still accepted. From either file,
+ProteoBench reads `Peptide Sequence`, `Modified Sequence`, `Charge`, `Protein` — concatenated with
+`Mapped Proteins` — and the `<run> Intensity` columns. Rows whose `Is Decoy` is true (FragDIA
+writes decoys only with "Include decoys in reports" checked) or whose `Protein` starts with `rev_`
+are removed as decoys.
+
+FragDIA writes modifications as UniMod accessions (e.g. `C(UniMod:4)`); ProteoBench rewrites them
+into the delta masses IonQuant writes (`C[57.0215]`), so both files give the same precursor ion for
+the same peptidoform. Acetyl, carbamidomethyl and oxidation are named in the precursor ions
+(`[Acetyl]-`, `C[Carbamidomethyl]`, `M[Oxidation]`). Pyro-Glu is not named: as for FragPipe 24 and
+earlier, its precursor ions carry the delta mass (`[-17.0265]-Q`, `[-18.0106]-E`). Any other UniMod
+accession is kept, written in lower case (e.g. `[unimod:21]`).
+:::
+
 :::{dropdown} FragPipe (DIA-NN quant)
-1. Load the DIA_SpecLib_Quant workflow.
+1. Load the DIA_SpecLib_Quant workflow (DIA-EmpLib in FragPipe 25).
 2. Import DIA raw files and assign experimental group information.
 3. Generate or use a spectral library from the provided FASTA.
 4. **Do not add contaminants when adding decoys to the database.**
-5. Run the analysis and export the DIA-NN-style `*_report.tsv` (precursor-level quantification).
+5. Run the analysis and upload `*report.tsv` (precursor-level quantification) for scoring.
 6. Upload `fragpipe.workflow` for public submission.
+
+FragPipe 25 does not bundle DIA-NN: to quantify with DIA-NN, select a separately installed DIA-NN
+executable in FragPipe and run DIA-NN instead of FragDIA. The report is written to the
+`dia-quant-output` folder.
 
 FragPipe reports protein identifiers across two columns ("Proteins" and "Mapped Proteins"); these
 are concatenated to form the protein groups.

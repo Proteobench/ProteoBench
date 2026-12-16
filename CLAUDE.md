@@ -201,6 +201,8 @@ The `MODULE_TO_CLASS` dict at the bottom of `parse_settings.py` routes module ID
 
 Each tool has an `extract_params` function that reads native config files (XML for MaxQuant, `.workflow` for FragPipe, `.log.txt` for DIA-NN, YAML for AlphaPept/WOMBAT, JSON for Sage/quantms, TOML for MetaMorpheus, `.txt` for Spectronaut/PEAKS, `.xlsx` for Proline) and returns a `ProteoBenchParameters` object. These are mapped in `QuantModule.EXTRACT_PARAMS_DICT` (`modules/quant/quant_base_module.py`). `load_params_file()` calls `EXTRACT_PARAMS_DICT[input_format](...)` and then overrides `params.software_name = input_format` (so the dict key wins, e.g. `wombat.py` sets `'Wombat'` internally but the displayed name is `'WOMBAT'`). In that dict, `'Proteome Discoverer'` currently reuses `extract_params_spectronaut` (marked TODO, needs a dedicated extractor) and `'FragPipe (DIA-NN quant)'` reuses `extract_params_fragger`.
 
+`extract_params_fragger` (`io/params/fragger.py`) reads `fragpipe.workflow` files of every FragPipe version. Workflows that still have `diann.run-dia-nn` (FragPipe 24 and earlier) go through the unchanged legacy path. FragPipe 25 workflows are read by run type: DDA (`phi-report.*-fdr`, MSFragger precursor m/z range), FragDIA (`fragdia.*`: run-level precursor/peptide q-values, global protein q-value, two-pass as MBR, intensity mode plus MaxLFQ as the quantification method, FragCast or an empirical library as `predictors_library`), and DIA-NN quant (`diann.*`, with the DIA-NN 1.9 quantification-strategy labels). The software version comes from the `# FragPipe version` (or `# FragPipePlus version`) header that FragPipe 25 writes into the saved workflow, falling back to `workflow.saved-with-ver`. Run `python proteobench/io/params/fragger.py <fixture names>` to regenerate the `test/params/*_extracted_params.csv` expectations.
+
 A `maxdia.py` parser exists (delegating to MaxQuant's parser) but is **not** wired into `EXTRACT_PARAMS_DICT`, so it is not currently selectable; its module-level imports also reference `maxquant` directly rather than the fully qualified path.
 
 `ProteoBenchParameters` (`io/params/__init__.py`) is a dataclass that loads field definitions from JSON files in `io/params/json/Quant/` (default `quant_lfq_DDA_ion.json`). Each JSON key has either a `"value"` or `"placeholder"` sub-key. The class coerces the string `"None"` to `np.nan`, provides `fill_none()`, and a custom `__repr__` that hides None-valued attributes.
@@ -542,15 +544,17 @@ De novo `EXTRACT_PARAMS_DICT` (`denovo_base.py`): AdaNovo, Casanovo, DeepNovo, I
 
 **DDA ion (QExactive + Astral):** MaxQuant, FragPipe, DIA-NN, Sage, AlphaPept, PEAKS, ProlineStudio, MSAngel, i2MassChroQ, WOMBAT, quantms, MetaMorpheus, Custom
 
-**DDA peptidoform:** WOMBAT, PEAKS, Proteome Discoverer, Custom
+**DDA peptidoform:** WOMBAT, PEAKS, Proteome Discoverer, FragPipe (IonQuant `combined_modified_peptide.tsv`; `parse_peptidoform._load_fragpipe` drops `rev_` decoy rows like the ion loader), Custom
 
 **DIA ion (AIF, diaPASEF, Astral, ZenoTOF):** DIA-NN, MaxQuant, FragPipe, FragPipe (DIA-NN quant), Spectronaut, AlphaDIA, MSAID, PEAKS, Custom
 
 **DIA ion (low input):** Same as DIA + Sage
 
-**DIA ion (Plasma):** DIA-NN, Spectronaut, FragPipe (DIA-NN quant), AlphaDIA, PEAKS, Custom
+**DIA ion (Plasma):** DIA-NN, Spectronaut, FragPipe (DIA-NN quant), FragPipe, AlphaDIA, PEAKS, Custom
 
-**De novo (DDA HCD):** parse_settings_files.toml lists AdaNovo, Casanovo, DeepNovo, InstaNovo, Pi-HelixNovo, Pi-PrimeNovo, PepNet. The input loaders in `parse_denovo.py:_LOAD_FUNCTIONS` are AdaNovo, Casanovo, DeepNovo, InstaNovo, PepNet, Pi-HelixNovo, Pi-PrimeNovo, Custom. Note the mismatch: `EXTRACT_PARAMS_DICT` contains `PointNovo` (which has no loader) but not `PepNet` or `Custom`; `PepNet` has a loader but no parameter extractor.
+In every DIA ion module, "FragPipe" reads either FragDIA's `dia-quant-output/combined_precursor.tsv` (FragPipe 25+) or IonQuant's `combined_ion.tsv` (FragPipe 24 and earlier); `parse_ion._load_fragpipe` tells them apart by the `Global Precursor Q Value` column, drops decoy rows (FragDIA's `Is Decoy` column, or a primary `Protein` starting with `rev_`), and rewrites FragDIA's UniMod notation (`C(UniMod:4)`) into the bracket masses the FragPipe TOMLs already parse (`C[57.0215]`). Pyro-Glu (UniMod:27/28) deliberately stays a delta mass (`[-17.0265]-Q`, `[-18.0106]-E`), as IonQuant writes it and the DIA FragPipe TOMLs have no 4-decimal pyro-Glu key, so FragPipe <=24 `combined_ion.tsv` files keep their precursor ions and `intermediate_hash`. The entrapment module (`entrapment_DIA_ion_Astral`) also accepts "FragPipe" `combined_precursor.tsv`, with `Global Precursor Q Value` as its Q-Value.
+
+**De novo (DDA HCD):** parse_settings_files.toml lists AdaNovo, Casanovo, DeepNovo, InstaNovo, Pi-HelixNovo, Pi-PrimeNovo, PepNet. "FragPipe (FragNovo)" (FragPipe 25+) has a loader (`_load_fragnovo`, keeps `candidate_rank` 1 of FragNovo's `<run>.denovo.tsv`), a TOML (`parse_settings_fragnovo.toml`) and a parameter extractor (`io/params/fragnovo.py`). The input loaders in `parse_denovo.py:_LOAD_FUNCTIONS` are AdaNovo, Casanovo, DeepNovo, InstaNovo, PepNet, Pi-HelixNovo, Pi-PrimeNovo, Custom. Note the mismatch: `EXTRACT_PARAMS_DICT` contains `PointNovo` (which has no loader) but not `PepNet` or `Custom`; `PepNet` has a loader but no parameter extractor.
 
 ### Webinterface Pages
 

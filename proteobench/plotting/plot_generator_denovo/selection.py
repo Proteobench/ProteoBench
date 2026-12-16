@@ -22,7 +22,7 @@ SOFTWARE_COLORS = {
     "ContraNovo": "#882255",
     "PointNovo": "#E07030",
     "NovoB": "#4477AA",
-    "FragPipe (FragNovo)": "#E69F00",
+    "FragPipe (FragNovo)": "#FF0000",
     "Custom": "#000000",
 }
 

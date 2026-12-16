@@ -1,0 +1,32 @@
+,0
+software_name,FragPipe
+software_version,25.0
+search_engine,FragDIA
+search_engine_version,0.13.0
+ident_fdr_psm,0.01
+ident_fdr_peptide,
+ident_fdr_protein,
+enable_match_between_runs,True
+precursor_mass_tolerance,"[-10 ppm, 10 ppm]"
+fragment_mass_tolerance,"[-20 ppm, 20 ppm]"
+enzyme,nocleavage
+allowed_miscleavages,
+min_peptide_length,7
+max_peptide_length,35
+fixed_mods,C[Carbamidomethyl]
+variable_mods,M[Oxidation]
+max_mods,3
+min_precursor_charge,1
+max_precursor_charge,5
+min_precursor_mz,400
+max_precursor_mz,1000
+min_fragment_mz,100
+max_fragment_mz,
+quantification_method,"FragDIA (blend), MaxLFQ"
+protein_inference,FragDIA
+abundance_normalization_ions,True
+predictors_library,FragCast
+scan_window,
+postprocessing_performed,False
+postprocessing_description,
+semi_enzymatic,False

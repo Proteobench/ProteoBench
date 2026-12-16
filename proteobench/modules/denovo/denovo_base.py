@@ -24,6 +24,7 @@ from proteobench.io.params.adanovo import extract_params as extract_params_adano
 from proteobench.io.params.casanovo import extract_params as extract_params_casanovo
 from proteobench.io.params.contranovo import extract_params as extract_params_contranovo
 from proteobench.io.params.deepnovo import extract_params as extract_params_deepnovo
+from proteobench.io.params.fragnovo import extract_params as extract_params_fragnovo
 from proteobench.io.params.instanovo import extract_params as extract_params_instanovo
 from proteobench.io.params.pihelixnovo import (
     extract_params as extract_params_pihelixnovo,
@@ -60,6 +61,7 @@ class DeNovoModule:
         "Casanovo": extract_params_casanovo,
         "ContraNovo": extract_params_contranovo,
         "DeepNovo": extract_params_deepnovo,
+        "FragPipe (FragNovo)": extract_params_fragnovo,
         "InstaNovo": extract_params_instanovo,
         "Pi-HelixNovo": extract_params_pihelixnovo,
         "Pi-PrimeNovo": extract_params_piprimenovo,

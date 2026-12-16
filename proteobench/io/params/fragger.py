@@ -1,30 +1,105 @@
 """
-Functionality to parse FragPipe fragger.params parameter files.
+Functionality to parse FragPipe .workflow parameter files.
 
 FragPipe has a text based parameter file format which
 separates parameters and their value using an equal sign. Optional comments are
 expressed with a hash sign.
+
+Two layouts are supported:
+
+* FragPipe 24 and earlier: DIA quantification is switched on with ``diann.run-dia-nn``, the
+  DIA-NN q-value is ``diann.q-value``, the Philosopher FDR thresholds are flags in
+  ``phi-report.filter`` and the precursor m/z range is derived from
+  ``msfragger.misc.fragger.digest-mass-lo/hi``.
+* FragPipe 25 and later: DIA quantification is switched on with ``dia.run-dia-quant`` and runs
+  either FragDIA (``fragdia.run-fragdia``) or DIA-NN (``diann.run-diann``); the Philosopher FDR
+  thresholds have their own keys (``phi-report.psm-fdr`` etc.) and the precursor m/z range is
+  ``msfragger.misc.fragger.precursor-mz-lo/hi``.
+
+The layout is chosen by key presence: a workflow holding ``diann.run-dia-nn`` is parsed exactly
+as before FragPipe 25 was supported.
 """
 
 from __future__ import annotations
 
 import logging
+import math
 import os
 import pathlib
 import re
+import shlex
 from collections import namedtuple
 from io import BytesIO
-from typing import List
+from typing import Any, List
 
 import pandas as pd
 
-from proteobench.io.params import ProteoBenchParameters
+from proteobench.io.params import _AUTO_CALIBRATION_LABEL, ProteoBenchParameters
 
 logger = logging.getLogger(__name__)
 
 Parameter = namedtuple("Parameter", ["name", "value", "comment"])
 
 VERSION_NO_PATTERN = r"MSFragger-(.+)\.jar"
+
+# "# <Tool> version <version>" lines of the "# Version info:" block a saved FragPipe workflow starts with.
+# The version is the rest of the line: some have several words, e.g. "# DIA-NN version 1.8.2 beta 8".
+VERSION_LINE_PATTERN = re.compile(r"^#\s*(?P<tool>\S.*?)\s+version\s+(?P<version>\S.*?)\s*$")
+
+# Version strings FragPipe writes for a tool that is not installed.
+MISSING_VERSIONS = frozenset({"n/a", "na", "null", "none", ""})
+
+# Header of FragPipe 22 and earlier workflows: "# FragPipe (22.0) runtime properties".
+HEADER_VERSION_PATTERN = r"FragPipe(?:Plus)? \((\d+\.\d+.*)\)"
+
+# FragPipe 25: diann.quantification-strategy-2 index -> label shown in the DIA-NN panel. FragPipe
+# uses this setting with DIA-NN 1.9 and later.
+DIANN_QUANTIFICATION_STRATEGY_2 = {
+    0: "Legacy (direct)",
+    1: "QuantUMS (high accuracy)",
+    2: "QuantUMS (high precision)",
+}
+
+# FragPipe 25: diann.quantification-strategy index (0-based) -> label shown in the DIA-NN panel.
+# FragPipe uses this setting instead of diann.quantification-strategy-2 with DIA-NN older than 1.9.
+DIANN_QUANTIFICATION_STRATEGY = {
+    0: "Any LC (high accuracy)",
+    1: "Any LC (high precision)",
+    2: "Robust LC (high accuracy)",
+    3: "Robust LC (high precision)",
+}
+
+# First DIA-NN version for which FragPipe uses diann.quantification-strategy-2 (QuantUMS).
+DIANN_QUANTUMS_VERSION = (1, 9)
+
+# FragPipe 25: where the spectral library searched by the DIA quantification step comes from.
+LIBRARY_USER = "User defined speclib"
+LIBRARY_PREDICTED = "FragCast"
+LIBRARY_TRANSFER_LEARNING = "FragCast (transfer learning)"
+LIBRARY_EMPIRICAL = "Empirical (MSFragger-DIA)"
+
+# FragPipe 25: protein inference reported when FragDIA quantifies. FragPipe runs FragDIA with
+# "--protein-inference 1" unless fragdia.cmd-opts sets that flag.
+FRAGDIA_PROTEIN_INFERENCE = "FragDIA"
+
+# FragPipe 25: protein inference reported when DIA-NN quantifies with diann.redo-protein-inference=true.
+# FragPipe then gives DIA-NN the FASTA (--fasta) so that DIA-NN infers the protein groups, and adds
+# --relaxed-prot-inf for DIA-NN older than 2.0; with the setting off it passes --no-prot-inf.
+DIANN_PROTEIN_INFERENCE = "DIA-NN"
+DIANN_RELAXED_PROTEIN_INFERENCE = "DIA-NN (relaxed)"
+
+# First DIA-NN version FragPipe runs without --relaxed-prot-inf.
+DIANN_NO_RELAXED_PROTEIN_INFERENCE_VERSION = (2, 0)
+
+# FragPipe enzymes whose missed cleavages MSFragger does not count: "nonspecific" (any subsequence)
+# and "nocleavage" (each sequence as a whole, e.g. peptide-level FASTA entries). FragPipe defines
+# both with the cut residues "@", as it does a custom enzyme that does not cleave.
+NON_CLEAVING_ENZYMES = frozenset({"nonspecific", "nocleavage"})
+NON_CLEAVING_CUT = "@"
+
+# msfragger.num_enzyme_termini of FragPipe's "Cleavage: NONSPECIFIC": MSFragger then digests
+# nonspecifically, whichever enzyme is named.
+NONSPECIFIC_ENZYME_TERMINI = "0"
 
 # Common mass shifts mapped to modification names (ProForma notation)
 MASS_TO_MOD = {
@@ -44,7 +119,19 @@ MASS_TOLERANCE = 0.001
 
 
 def _lookup_mod_name(mass: float) -> str | None:
-    """Look up a modification name by mass shift within tolerance."""
+    """
+    Look up a modification name by mass shift within tolerance.
+
+    Parameters
+    ----------
+    mass : float
+        The mass shift.
+
+    Returns
+    -------
+    str or None
+        The modification name, or None when no known modification has this mass.
+    """
     for ref_mass, name in MASS_TO_MOD.items():
         if abs(mass - ref_mass) < MASS_TOLERANCE:
             return name
@@ -52,10 +139,21 @@ def _lookup_mod_name(mass: float) -> str | None:
 
 
 def _parse_fixed_mods(raw: str) -> str:
-    """Parse MSFragger fixed modifications string into ProForma-like format.
+    """
+    Parse MSFragger fixed modifications string into ProForma-like format.
 
     Input format: ``mass,residue_description,active,num_sites`` entries separated by ``; ``.
     Example: ``57.02146,C (cysteine),true,-1``
+
+    Parameters
+    ----------
+    raw : str
+        The ``msfragger.table.fix-mods`` value.
+
+    Returns
+    -------
+    str
+        The active non-zero modifications, e.g. ``C[Carbamidomethyl]``, separated by ``, ``.
     """
     if not raw or not raw.strip():
         return ""
@@ -85,10 +183,21 @@ def _parse_fixed_mods(raw: str) -> str:
 
 
 def _parse_variable_mods(raw: str) -> str:
-    """Parse MSFragger variable modifications string into ProForma-like format.
+    """
+    Parse MSFragger variable modifications string into ProForma-like format.
 
     Input format: ``mass,residue,active,max_occurrences`` entries separated by ``; ``.
     Special residue notations: ``[^`` = protein N-term, ``nX`` = peptide N-term of residue X.
+
+    Parameters
+    ----------
+    raw : str
+        The ``msfragger.table.var-mods`` value.
+
+    Returns
+    -------
+    str
+        The active non-zero modifications, e.g. ``M[Oxidation], N-term[Acetyl]``, separated by ``, ``.
     """
     if not raw or not raw.strip():
         return ""
@@ -195,31 +304,80 @@ def parse_params(l_of_str: List[str], sep: str = " = ") -> List[Parameter]:
     return data
 
 
-def read_fragpipe_workflow(file: BytesIO, sep: str = "=") -> tuple[str, str | None, list[Parameter]]:
+def read_workflow_lines(file: Any) -> list[str]:
     """
-    Read the FragPipe workflow file and return the header and a list of Parameter objects.
+    Read a FragPipe workflow and return its lines.
 
     Parameters
     ----------
-    file : BytesIO
-        The FragPipe workflow file to read.
-    sep : str, optional
-        The separator used between parameter names and values. Default is "=".
+    file : file-like, bytes, str or os.PathLike
+        A binary or text file-like object (such as an uploaded file or ``BytesIO``), the file
+        content as bytes, or a path to the workflow file.
 
     Returns
     -------
-    tuple of (str, list of Parameter)
-        A tuple containing the header and a list of Parameter objects.
+    list of str
+        The lines of the workflow, without line terminators.
     """
-    l_of_str = file.read().decode("utf-8").splitlines()
-    header = l_of_str[0][1:].strip()  # Skip leading '#' in the header
+    if hasattr(file, "read"):
+        content = file.read()
+    elif isinstance(file, (bytes, bytearray)):
+        content = bytes(file)
+    else:
+        with open(file, "rb") as f:
+            content = f.read()
+    if isinstance(content, (bytes, bytearray)):
+        content = bytes(content).decode("utf-8-sig")
+    return content.splitlines()
+
+
+def parse_version_info(lines: List[str]) -> dict[str, str]:
+    """
+    Parse the tool versions FragPipe writes as ``# <Tool> version <version>`` comment lines.
+
+    The lines are matched wherever they occur and in any order. A tool whose version is written as
+    ``N/A`` (not installed) is left out.
+
+    Parameters
+    ----------
+    lines : list of str
+        The lines of the workflow file.
+
+    Returns
+    -------
+    dict of str to str
+        Tool name (e.g. ``"FragPipe"``, ``"MSFragger"``, ``"FragDIA"``) to its version.
+    """
+    versions = {}
+    for line in lines:
+        match = VERSION_LINE_PATTERN.match(line.strip())
+        if not match:
+            continue
+        version = match.group("version").strip()
+        if version.lower() in MISSING_VERSIONS:
+            continue
+        versions.setdefault(match.group("tool").strip(), version)
+    return versions
+
+
+def _msfragger_version_from_jar(lines: List[str]) -> str | None:
+    """
+    Read the MSFragger version from the ``fragpipe-config.bin-msfragger`` jar path.
+
+    Parameters
+    ----------
+    lines : list of str
+        The lines of the workflow file.
+
+    Returns
+    -------
+    str or None
+        The version in the jar file name, or None when there is no such line or it does not name
+        an MSFragger jar.
+    """
     msfragger_version = None
-    fragpipe_version = None
-    for ss in l_of_str[1:]:
-        if ss.startswith("# MSFragger version"):
-            msfragger_version = ss.split(" ")[-1].strip()
-            break
-        elif ss.startswith("fragpipe-config.bin-msfragger"):
+    for ss in lines:
+        if ss.startswith("fragpipe-config.bin-msfragger"):
             path = ss.split("=")[-1].strip()
             if "/" in path:
                 filename = path.split("/")[-1]
@@ -230,9 +388,818 @@ def read_fragpipe_workflow(file: BytesIO, sep: str = "=") -> tuple[str, str | No
             match = re.search(VERSION_NO_PATTERN, filename)
             if match:
                 msfragger_version = match.group(1)
-        if ss.startswith("# FragPipe version"):
-            fragpipe_version = ss.split(" ")[-1].strip()
-    return header, msfragger_version, fragpipe_version, parse_params(l_of_str, sep=sep)
+    return msfragger_version
+
+
+def parse_workflow_lines(
+    l_of_str: List[str], sep: str = "="
+) -> tuple[str, dict[str, str], str | None, str | None, list[Parameter]]:
+    """
+    Split the lines of a FragPipe workflow into its header, tool versions and parameters.
+
+    Parameters
+    ----------
+    l_of_str : list of str
+        The lines of the workflow file.
+    sep : str, optional
+        The separator used between parameter names and values. Default is "=".
+
+    Returns
+    -------
+    tuple
+        The first line without its leading ``#``, the tool versions of the ``# Version info:``
+        block, the MSFragger version, the FragPipe (or FragPipePlus) version and the parameters.
+    """
+    header = l_of_str[0][1:].strip() if l_of_str else ""  # Skip leading '#' in the header
+    version_info = parse_version_info(l_of_str)
+    msfragger_version = version_info.get("MSFragger") or _msfragger_version_from_jar(l_of_str)
+    fragpipe_version = version_info.get("FragPipe") or version_info.get("FragPipePlus")
+    return header, version_info, msfragger_version, fragpipe_version, parse_params(l_of_str, sep=sep)
+
+
+def read_fragpipe_workflow(file: BytesIO, sep: str = "=") -> tuple[str, str | None, str | None, list[Parameter]]:
+    """
+    Read the FragPipe workflow file and return the header, versions and a list of Parameter objects.
+
+    Parameters
+    ----------
+    file : BytesIO
+        The FragPipe workflow file to read (a file-like object, bytes or a path).
+    sep : str, optional
+        The separator used between parameter names and values. Default is "=".
+
+    Returns
+    -------
+    tuple of (str, str or None, str or None, list of Parameter)
+        The header, the MSFragger version, the FragPipe version and the parameters. The versions
+        are None when the workflow does not state them.
+    """
+    header, _, msfragger_version, fragpipe_version, data = parse_workflow_lines(read_workflow_lines(file), sep=sep)
+    return header, msfragger_version, fragpipe_version, data
+
+
+def get_fragpipe_version(fragpipe_version: str | None, header: str, fragpipe_params: pd.Series) -> str | None:
+    """
+    Resolve the FragPipe version of a workflow, falling back on older ways of stating it.
+
+    Parameters
+    ----------
+    fragpipe_version : str or None
+        The version from a ``# FragPipe version`` (or ``# FragPipePlus version``) line, if any.
+    header : str
+        The first line of the workflow without its leading ``#``. FragPipe 22 and earlier write
+        ``FragPipe (<version>) runtime properties`` there.
+    fragpipe_params : pd.Series
+        The workflow parameters indexed by name. Built-in workflow templates hold
+        ``workflow.saved-with-ver``.
+
+    Returns
+    -------
+    str or None
+        The FragPipe version, or None when the workflow does not state it.
+    """
+    if fragpipe_version:
+        return fragpipe_version
+    match = re.match(HEADER_VERSION_PATTERN, header)
+    if match:
+        return match.group(1)
+    return get_value(fragpipe_params, "workflow.saved-with-ver") or None
+
+
+def workflow_to_series(records: List[Parameter]) -> pd.Series:
+    """
+    Turn parsed workflow parameters into a Series of values indexed by parameter name.
+
+    Parameters
+    ----------
+    records : list of Parameter
+        The parameters returned by :func:`parse_params`.
+
+    Returns
+    -------
+    pd.Series
+        The parameter values indexed by parameter name.
+    """
+    return pd.DataFrame.from_records(records, columns=Parameter._fields).set_index(Parameter._fields[0])["value"]
+
+
+def get_value(fragpipe_params: pd.Series, key: str, default: Any = None) -> Any:
+    """
+    Return a workflow value, or a default when the key is absent.
+
+    Parameters
+    ----------
+    fragpipe_params : pd.Series
+        The workflow parameters indexed by name.
+    key : str
+        The parameter name.
+    default : Any, optional
+        The value returned when the key is absent or has no value. Default is None.
+
+    Returns
+    -------
+    Any
+        The value (the last one, if the key occurs more than once) or the default.
+    """
+    if key not in fragpipe_params.index:
+        return default
+    value = fragpipe_params.loc[key]
+    if isinstance(value, pd.Series):
+        value = value.iloc[-1]
+    if value is None or (isinstance(value, float) and value != value):
+        return default
+    return value
+
+
+def is_true(fragpipe_params: pd.Series, key: str) -> bool:
+    """
+    Tell whether a workflow switch is set to ``true``.
+
+    Parameters
+    ----------
+    fragpipe_params : pd.Series
+        The workflow parameters indexed by name.
+    key : str
+        The parameter name.
+
+    Returns
+    -------
+    bool
+        True when the key is present and set to ``true``.
+    """
+    return str(get_value(fragpipe_params, key, "")).strip().lower() == "true"
+
+
+def _to_bool(value: Any) -> bool | None:
+    """
+    Convert a workflow switch (``true``/``false`` or ``1``/``0``) to a bool.
+
+    Parameters
+    ----------
+    value : Any
+        The workflow value, or None when absent.
+
+    Returns
+    -------
+    bool or None
+        The switch state, or None when the value is absent or not a switch.
+    """
+    if value is None:
+        return None
+    text = str(value).strip().lower()
+    if text in ("true", "1"):
+        return True
+    if text in ("false", "0"):
+        return False
+    return None
+
+
+def _ppm_tolerance(value: Any) -> str | None:
+    """
+    Format a symmetric ppm tolerance the way the other tolerance fields are written.
+
+    Parameters
+    ----------
+    value : Any
+        The tolerance in ppm, or None when absent.
+
+    Returns
+    -------
+    str or None
+        For example ``[-10 ppm, 10 ppm]``, or None when the value is absent or empty.
+    """
+    if value is None or not str(value).strip():
+        return None
+    return f"[-{str(value).strip()} ppm, {str(value).strip()} ppm]"
+
+
+def _dia_library_source(fragpipe_params: pd.Series, user_library_key: str) -> str | None:
+    """
+    Tell where the spectral library searched by FragPipe 25 DIA quantification comes from.
+
+    Parameters
+    ----------
+    fragpipe_params : pd.Series
+        The workflow parameters indexed by name.
+    user_library_key : str
+        The key holding a user-selected library for the quantification engine in use
+        (``fragdia.library`` or ``diann.library``).
+
+    Returns
+    -------
+    str or None
+        ``LIBRARY_USER`` when a library file is selected, ``LIBRARY_TRANSFER_LEARNING`` when a
+        library is predicted with a fine-tuned model, ``LIBRARY_PREDICTED`` when it is predicted
+        with the built-in model, ``LIBRARY_EMPIRICAL`` when it is built from MSFragger-DIA
+        results, or None when the workflow builds no library.
+    """
+    if str(get_value(fragpipe_params, user_library_key, "")).strip():
+        return LIBRARY_USER
+    if is_true(fragpipe_params, "pred-spec-lib.run-pred-spec-lib"):
+        if is_true(fragpipe_params, "transfer-learning.run-transfer-learning"):
+            return LIBRARY_TRANSFER_LEARNING
+        return LIBRARY_PREDICTED
+    if is_true(fragpipe_params, "speclibgen.run-speclibgen"):
+        return LIBRARY_EMPIRICAL
+    return None
+
+
+def _version_tuple(version: str | None) -> tuple[int, ...] | None:
+    """
+    Read the leading numeric part of a version string.
+
+    Parameters
+    ----------
+    version : str or None
+        A version such as ``"2.2.0"``, ``"1.8.2 beta 8"`` or ``"2.0 Academia"``.
+
+    Returns
+    -------
+    tuple of int or None
+        For example ``(1, 8, 2)``, or None when the version is absent or does not start with a number.
+    """
+    match = re.match(r"\d+(?:\.\d+)*", str(version).strip()) if version else None
+    if not match:
+        return None
+    return tuple(int(part) for part in match.group(0).split("."))
+
+
+def _option_label(value: Any, labels: dict[int, str]) -> str | None:
+    """
+    Translate the index of a FragPipe drop-down setting to the label FragPipe shows.
+
+    Parameters
+    ----------
+    value : Any
+        The workflow value: an index, or the label itself.
+    labels : dict of int to str
+        The labels of the drop-down by index.
+
+    Returns
+    -------
+    str or None
+        The label (the value itself when it is not a known index), or None when the value is absent.
+    """
+    if value is None or not str(value).strip():
+        return None
+    text = str(value).strip()
+    if text.isdigit():
+        return labels.get(int(text), text)
+    return text
+
+
+def _diann_quantification_strategy(fragpipe_params: pd.Series, diann_version: str | None) -> str | None:
+    """
+    Report the DIA-NN quantification strategy a FragPipe 25 workflow runs DIA-NN with.
+
+    FragPipe has two drop-downs: ``diann.quantification-strategy-2`` (Legacy/QuantUMS), used with
+    DIA-NN 1.9 and later, and ``diann.quantification-strategy`` (Any LC/Robust LC), used with
+    older DIA-NN. Both are always written to the workflow, so the DIA-NN version decides.
+
+    Parameters
+    ----------
+    fragpipe_params : pd.Series
+        The workflow parameters indexed by name.
+    diann_version : str or None
+        The DIA-NN version of the ``# Version info:`` block, or None when not stated.
+
+    Returns
+    -------
+    str or None
+        The label of the strategy, or None when the workflow does not hold the setting.
+    """
+    version = _version_tuple(diann_version)
+    if version is not None and version < DIANN_QUANTUMS_VERSION:
+        return _option_label(get_value(fragpipe_params, "diann.quantification-strategy"), DIANN_QUANTIFICATION_STRATEGY)
+    # DIA-NN 1.9 or later, or a version that is not stated (e.g. a workflow template).
+    return _option_label(get_value(fragpipe_params, "diann.quantification-strategy-2"), DIANN_QUANTIFICATION_STRATEGY_2)
+
+
+def _diann_mass_tolerance(cmd_opts: Any, flag: str) -> str:
+    """
+    Report a DIA-NN mass accuracy for a FragPipe 25 workflow.
+
+    FragPipe passes no mass accuracy to DIA-NN, so DIA-NN calibrates it automatically unless the
+    user adds ``--mass-acc`` (MS2) or ``--mass-acc-ms1`` (MS1) to ``diann.cmd-opts``.
+
+    Parameters
+    ----------
+    cmd_opts : Any
+        The ``diann.cmd-opts`` value, or None when absent.
+    flag : str
+        ``"--mass-acc"`` or ``"--mass-acc-ms1"``.
+
+    Returns
+    -------
+    str
+        For example ``[-10 ppm, 10 ppm]``, or ``"Automatic calibration"`` when the flag is not set.
+    """
+    match = re.search(rf"(?:^|\s){re.escape(flag)}(?:\s+|=)(\d*\.?\d+)(?!\S)", str(cmd_opts or ""))
+    if match:
+        return _ppm_tolerance(match.group(1))
+    return _AUTO_CALIBRATION_LABEL
+
+
+def _fdr_threshold(value: Any) -> Any:
+    """
+    Report a FragPipe 25 q-value (FDR) threshold, or None when it filters nothing.
+
+    FragDIA, DIA-NN and Philosopher keep every row at a threshold of 1 or more. Such a threshold
+    is reported as missing: kept as is, ``ProteoBenchParameters.normalize()`` would read it as a
+    percentage and store 0.01.
+
+    Parameters
+    ----------
+    value : Any
+        The workflow value, or None when absent.
+
+    Returns
+    -------
+    Any
+        The value unchanged, or None when it is absent, empty or a number of 1 or more.
+    """
+    if value is None or not str(value).strip():
+        return None
+    try:
+        threshold = float(str(value).strip())
+    except ValueError:
+        return value  # not a number: normalize() stores it as missing
+    return None if threshold >= 1 else value
+
+
+def _split_cmd_opts(cmd_opts: Any) -> list[str]:
+    """
+    Split a command-line option string into the arguments the tool receives.
+
+    Whitespace separates the arguments; double or single quotes group text and are dropped, and a
+    backslash is kept as is (e.g. in a Windows path). This is how MSBooster splits the options it
+    passes to FragCast, and what FragDIA receives from FragPipe's split on Windows.
+
+    Parameters
+    ----------
+    cmd_opts : Any
+        The ``*.cmd-opts`` workflow value, or None when absent.
+
+    Returns
+    -------
+    list of str
+        The arguments, split at whitespace only when a quote is left open.
+    """
+    text = str(cmd_opts or "")
+    lexer = shlex.shlex(text, posix=True)
+    lexer.whitespace_split = True
+    lexer.commenters = ""
+    lexer.escape = ""
+    try:
+        return list(lexer)
+    except ValueError:  # a quote left open
+        return text.split()
+
+
+def _cmd_opt_values(cmd_opts: Any, flag: str, allow_equals: bool) -> list[str]:
+    """
+    Return the values a command-line option string gives a flag, in order.
+
+    Parameters
+    ----------
+    cmd_opts : Any
+        The ``*.cmd-opts`` workflow value, or None when absent.
+    flag : str
+        The flag, e.g. ``"--min-frag-mz"``.
+    allow_equals : bool
+        Also read the ``--flag=value`` form, for a tool that accepts it.
+
+    Returns
+    -------
+    list of str
+        The values, unquoted, empty when the flag is not given.
+    """
+    arguments = _split_cmd_opts(cmd_opts)
+    values = []
+    for position, argument in enumerate(arguments):
+        if argument == flag and position + 1 < len(arguments):
+            values.append(arguments[position + 1])
+        elif allow_equals and argument.startswith(f"{flag}="):
+            values.append(argument.partition("=")[2])
+    return values
+
+
+def _fragcast_min_fragment_mz(fragpipe_params: pd.Series) -> float | None:
+    """
+    Read the lowest fragment m/z of a library FragCast predicts, when the workflow sets it.
+
+    FragPipe passes ``pred-spec-lib.cmd-opts`` to FragCast after the flags MSBooster sets, so a
+    ``--min-frag-mz`` given there replaces MSBooster's value. Without it the value is MSBooster's,
+    which the workflow does not state. FragCast accepts only ``--min-frag-mz <F>``: it refuses the
+    ``--min-frag-mz=<F>`` form and has no option for a highest fragment m/z. FragPipe does not use
+    these options when a prediction server predicts the library.
+
+    Parameters
+    ----------
+    fragpipe_params : pd.Series
+        The workflow parameters indexed by name.
+
+    Returns
+    -------
+    float or None
+        The last ``--min-frag-mz`` value, or None when it is not given, is not a finite number or
+        FragCast does not predict the library.
+    """
+    if is_true(fragpipe_params, "fragpipe-config.use-prediction-server"):
+        return None
+    values = _cmd_opt_values(get_value(fragpipe_params, "pred-spec-lib.cmd-opts"), "--min-frag-mz", False)
+    if not values:
+        return None
+    try:
+        min_fragment_mz = float(values[-1])
+    except ValueError:
+        return None
+    return min_fragment_mz if math.isfinite(min_fragment_mz) else None
+
+
+def _fragdia_protein_inference(fragpipe_params: pd.Series, library: str | None) -> str | None:
+    """
+    Report the protein inference of FragDIA, the quantification engine of a FragPipe 25 workflow.
+
+    FragDIA infers the protein groups from the precursors it identifies. FragPipe runs it with
+    ``--protein-inference 1`` unless ``fragdia.cmd-opts`` sets the flag; with
+    ``--protein-inference 0`` FragDIA takes each precursor's protein from the library instead.
+    A predicted or user library holds the proteins of the FASTA or of its maker, so no inference is
+    reported. An empirical library holds the protein Philosopher assigned to each peptide from
+    ProteinProphet's groups (``--protxml ... --razor``), so that ProteinProphet run is reported.
+    With FragDIA's inference on, a ProteinProphet run in the same workflow only serves the
+    MSFragger-DIA search that builds the library or the training data.
+
+    Parameters
+    ----------
+    fragpipe_params : pd.Series
+        The workflow parameters indexed by name.
+    library : str or None
+        Where the library FragDIA searches comes from, as given by ``_dia_library_source``.
+
+    Returns
+    -------
+    str or None
+        ``FRAGDIA_PROTEIN_INFERENCE``; with the inference off, the ProteinProphet run behind an
+        empirical library, else None.
+    """
+    values = _cmd_opt_values(get_value(fragpipe_params, "fragdia.cmd-opts"), "--protein-inference", True)
+    if not values or values[-1] != "0":
+        return FRAGDIA_PROTEIN_INFERENCE
+    if library == LIBRARY_EMPIRICAL and not is_true(fragpipe_params, "phi-report.dont-use-prot-proph-file"):
+        return _protein_prophet_inference(fragpipe_params)
+    return None
+
+
+def _counts_missed_cleavages(fragpipe_params: pd.Series) -> bool:
+    """
+    Tell whether MSFragger counts missed cleavages for the first enzyme of the workflow.
+
+    Parameters
+    ----------
+    fragpipe_params : pd.Series
+        The workflow parameters indexed by name.
+
+    Returns
+    -------
+    bool
+        False when the cleavage is NONSPECIFIC (``msfragger.num_enzyme_termini=0``), the enzyme is
+        ``nonspecific`` or ``nocleavage``, or its cut residues are ``@``.
+    """
+    termini = str(get_value(fragpipe_params, "msfragger.num_enzyme_termini", "")).strip()
+    name = str(get_value(fragpipe_params, "msfragger.search_enzyme_name_1", "")).strip().lower()
+    cut = str(get_value(fragpipe_params, "msfragger.search_enzyme_cut_1", "")).strip()
+    return termini != NONSPECIFIC_ENZYME_TERMINI and name not in NON_CLEAVING_ENZYMES and cut != NON_CLEAVING_CUT
+
+
+def _set_msfragger_precursor_range(params: ProteoBenchParameters, fragpipe_params: pd.Series) -> None:
+    """
+    Set the precursor charge and m/z range MSFragger searches (FragPipe 25 layout).
+
+    Parameters
+    ----------
+    params : ProteoBenchParameters
+        The parameters to update.
+    fragpipe_params : pd.Series
+        The workflow parameters indexed by name.
+    """
+    if is_true(fragpipe_params, "msfragger.override_charge"):
+        params.min_precursor_charge = get_value(fragpipe_params, "msfragger.misc.fragger.precursor-charge-lo")
+        params.max_precursor_charge = get_value(fragpipe_params, "msfragger.misc.fragger.precursor-charge-hi")
+    else:
+        params.min_precursor_charge = 1
+        params.max_precursor_charge = None
+    params.min_precursor_mz = get_value(fragpipe_params, "msfragger.misc.fragger.precursor-mz-lo")
+    params.max_precursor_mz = get_value(fragpipe_params, "msfragger.misc.fragger.precursor-mz-hi")
+
+
+def _set_msfragger_dia_precursor_range(params: ProteoBenchParameters, fragpipe_params: pd.Series) -> None:
+    """
+    Set the precursor charge and m/z range MSFragger-DIA searches to build an empirical library.
+
+    DIA MS2 scans carry no precursor charge, so MSFragger-DIA always searches the charges
+    ``msfragger.misc.fragger.precursor-charge-lo`` to ``-hi``, whatever ``msfragger.override_charge``
+    says (the MSFragger log of a DIA search prints ``override_charge = 1``). The empirical library,
+    and so what FragDIA or DIA-NN quantifies, holds only these charges.
+
+    Parameters
+    ----------
+    params : ProteoBenchParameters
+        The parameters to update.
+    fragpipe_params : pd.Series
+        The workflow parameters indexed by name.
+    """
+    params.min_precursor_charge = get_value(fragpipe_params, "msfragger.misc.fragger.precursor-charge-lo")
+    params.max_precursor_charge = get_value(fragpipe_params, "msfragger.misc.fragger.precursor-charge-hi")
+    params.min_precursor_mz = get_value(fragpipe_params, "msfragger.misc.fragger.precursor-mz-lo")
+    params.max_precursor_mz = get_value(fragpipe_params, "msfragger.misc.fragger.precursor-mz-hi")
+
+
+def _protein_prophet_inference(fragpipe_params: pd.Series) -> str | None:
+    """
+    Describe the ProteinProphet run of a FragPipe 25 workflow.
+
+    ProteinProphet runs from the Validation tab, which FragPipe switches off
+    (``run-validation-tab=false``) when MSFragger does not run, e.g. with a predicted library.
+
+    Parameters
+    ----------
+    fragpipe_params : pd.Series
+        The workflow parameters indexed by name.
+
+    Returns
+    -------
+    str or None
+        ``"ProteinProphet: <options>"``, or None when ProteinProphet does not run.
+    """
+    validation_runs = str(get_value(fragpipe_params, "run-validation-tab", "true")).strip().lower() != "false"
+    if validation_runs and is_true(fragpipe_params, "protein-prophet.run-protein-prophet"):
+        return f"ProteinProphet: {get_value(fragpipe_params, 'protein-prophet.cmd-opts', '')}"
+    return None
+
+
+def _set_protein_inference(params: ProteoBenchParameters, fragpipe_params: pd.Series) -> None:
+    """
+    Report ProteinProphet when the FragPipe 25 workflow runs it.
+
+    Parameters
+    ----------
+    params : ProteoBenchParameters
+        The parameters to update; left unchanged when ProteinProphet does not run.
+    fragpipe_params : pd.Series
+        The workflow parameters indexed by name.
+    """
+    protein_inference = _protein_prophet_inference(fragpipe_params)
+    if protein_inference is not None:
+        params.protein_inference = protein_inference
+
+
+def _diann_protein_inference(fragpipe_params: pd.Series, diann_version: str | None) -> str | None:
+    """
+    Report the protein inference of DIA-NN, the quantification engine of a FragPipe 25 workflow.
+
+    With ``diann.redo-protein-inference=true`` FragPipe runs DIA-NN with the FASTA, so DIA-NN infers
+    the protein groups; for DIA-NN older than 2.0 FragPipe also passes ``--relaxed-prot-inf``. With
+    the setting off FragPipe passes ``--no-prot-inf`` and DIA-NN takes each precursor's protein from
+    the library, so the ProteinProphet run of the workflow, if any, is reported.
+
+    Parameters
+    ----------
+    fragpipe_params : pd.Series
+        The workflow parameters indexed by name.
+    diann_version : str or None
+        The DIA-NN version of the ``# Version info:`` block, or None when not stated.
+
+    Returns
+    -------
+    str or None
+        ``DIANN_RELAXED_PROTEIN_INFERENCE`` for DIA-NN older than 2.0, ``DIANN_PROTEIN_INFERENCE``
+        for DIA-NN 2.0 and later or a version that is not stated; with the setting off,
+        ``"ProteinProphet: <options>"`` or None when ProteinProphet does not run.
+    """
+    if not is_true(fragpipe_params, "diann.redo-protein-inference"):
+        return _protein_prophet_inference(fragpipe_params)
+    version = _version_tuple(diann_version)
+    if version is not None and version < DIANN_NO_RELAXED_PROTEIN_INFERENCE_VERSION:
+        return DIANN_RELAXED_PROTEIN_INFERENCE
+    return DIANN_PROTEIN_INFERENCE
+
+
+def _apply_legacy_settings(params: ProteoBenchParameters, fragpipe_params: pd.Series) -> None:
+    """
+    Set the version-specific parameters of a FragPipe 24 or earlier workflow.
+
+    This is the parsing used before FragPipe 25 was supported, kept unchanged so that the
+    parameters of earlier submissions are extracted exactly as before.
+
+    Parameters
+    ----------
+    params : ProteoBenchParameters
+        The parameters to update.
+    fragpipe_params : pd.Series
+        The workflow parameters indexed by name.
+    """
+    if fragpipe_params.loc["diann.run-dia-nn"] == "true":
+        params.ident_fdr_protein = fragpipe_params.loc["diann.q-value"]
+        params.ident_fdr_peptide = None
+        params.ident_fdr_psm = fragpipe_params.loc["diann.q-value"]
+        params.abundance_normalization_ions = None
+
+    else:
+        phi_report_cmd = fragpipe_params.loc["phi-report.filter"]
+        params.ident_fdr_psm, params.ident_fdr_peptide, params.ident_fdr_protein = parse_phi_report_filters(
+            phi_report_cmd
+        )
+        params.abundance_normalization_ions = False if fragpipe_params.loc["ionquant.normalization"] == "0" else True
+
+    # Precursor charge settings
+    if fragpipe_params.loc["msfragger.override_charge"] == "true":
+        params.min_precursor_charge = int(fragpipe_params.loc["msfragger.misc.fragger.precursor-charge-lo"])
+        params.max_precursor_charge = int(fragpipe_params.loc["msfragger.misc.fragger.precursor-charge-hi"])
+    else:
+        params.min_precursor_charge = 1
+        params.max_precursor_charge = None
+
+    params.min_precursor_mz = (
+        int(fragpipe_params.loc["msfragger.misc.fragger.digest-mass-lo"]) / params.max_precursor_charge
+        if params.max_precursor_charge
+        else None
+    )
+    params.max_precursor_mz = (
+        int(fragpipe_params.loc["msfragger.misc.fragger.digest-mass-hi"]) / params.min_precursor_charge
+        if params.min_precursor_charge
+        else None
+    )
+
+    params.min_fragment_mz = None
+    params.max_fragment_mz = None
+
+    # Match between runs and quantification method settings
+    if fragpipe_params.loc["quantitation.run-label-free-quant"] == "true":
+        params.enable_match_between_runs = bool(int(fragpipe_params.loc["ionquant.mbr"]))
+    elif fragpipe_params.loc["diann.run-dia-nn"] == "true":
+        # Known off-by-one, kept so that earlier submissions keep their labels: FragPipe stores this
+        # drop-down index 0-based (0 "Any LC (high accuracy)" ... 3 "Robust LC (high precision)", the
+        # value of every FragPipe 24 template), but this map reads it 1-based, so 3 is labelled
+        # "Robust LC (high accuracy)". The FragPipe 25 path uses the correct 0-based labels
+        # (DIANN_QUANTIFICATION_STRATEGY), so FragPipe 24 and 25 labels of the same setting differ.
+        # Index 0 has no 1-based counterpart; it gets its correct label instead of failing.
+        diann_quant_dict = {
+            0: "Any LC (high accuracy)",
+            1: "Any LC (high accuracy)",
+            2: "Any LC (high precision)",
+            3: "Robust LC (high accuracy)",
+            4: "Robust LC (high precision)",
+        }
+        params.enable_match_between_runs = (
+            (
+                "diann.fragpipe.cmd-opts" in fragpipe_params.index
+                and "--reanalyse" in fragpipe_params.loc["diann.fragpipe.cmd-opts"]
+            )
+            or ("diann.cmd-opts" in fragpipe_params.index and "--reanalyse" in fragpipe_params.loc["diann.cmd-opts"])
+            or ("diann.mbr" in fragpipe_params.index and fragpipe_params.loc["diann.mbr"] == "true")
+        )
+        params.quantification_method = diann_quant_dict[int(fragpipe_params.loc["diann.quantification-strategy"])]
+
+        if "diann.library" in fragpipe_params.index:
+            if fragpipe_params.loc["diann.library"]:
+                params.predictors_library = "User defined speclib"
+            else:
+                params.predictors_library = "DIANN"
+
+    # Protein inference settings
+    if fragpipe_params.loc["protein-prophet.run-protein-prophet"] == "true":
+        params.protein_inference = f"ProteinProphet: {fragpipe_params.loc['protein-prophet.cmd-opts']}"
+
+
+def _apply_v25_settings(
+    params: ProteoBenchParameters,
+    fragpipe_params: pd.Series,
+    version_info: dict[str, str],
+    msfragger_version: str | None,
+) -> None:
+    """
+    Set the version-specific parameters of a FragPipe 25 or later workflow.
+
+    DDA workflows report the Philosopher FDR thresholds and IonQuant settings. DIA workflows
+    (``dia.run-dia-quant=true``) report the settings of the quantification engine that runs:
+    FragDIA (``fragdia.run-fragdia``) or DIA-NN (``diann.run-diann``). ``fragdia.run-fragdia`` is
+    true in every built-in workflow, DDA ones included, so it only counts with
+    ``dia.run-dia-quant=true``.
+
+    A q-value threshold of 1 or more filters nothing and is reported as missing, and so are the
+    allowed missed cleavages of an enzyme that does not cleave or of NONSPECIFIC cleavage.
+
+    In DIA workflows the precursor charge and m/z range are those of the searched library: the
+    prediction range for a FragCast library, the MSFragger-DIA search range for an empirical
+    library, and missing for a user library, whose range the workflow does not state.
+
+    Parameters
+    ----------
+    params : ProteoBenchParameters
+        The parameters to update.
+    fragpipe_params : pd.Series
+        The workflow parameters indexed by name.
+    version_info : dict of str to str
+        The tool versions of the ``# Version info:`` block.
+    msfragger_version : str or None
+        The MSFragger version.
+    """
+    dia_quant = is_true(fragpipe_params, "dia.run-dia-quant")
+    if dia_quant and is_true(fragpipe_params, "diann.run-diann"):
+        dia_engine = "DIA-NN"
+    elif dia_quant and is_true(fragpipe_params, "fragdia.run-fragdia"):
+        dia_engine = "FragDIA"
+    else:
+        dia_engine = None
+
+    if not _counts_missed_cleavages(fragpipe_params):
+        params.allowed_miscleavages = None
+
+    if dia_engine is None:
+        # DDA: Philosopher filters the PSMs, peptides and proteins, IonQuant quantifies.
+        params.ident_fdr_psm = _fdr_threshold(get_value(fragpipe_params, "phi-report.psm-fdr"))
+        params.ident_fdr_peptide = _fdr_threshold(get_value(fragpipe_params, "phi-report.pep-fdr"))
+        params.ident_fdr_protein = _fdr_threshold(get_value(fragpipe_params, "phi-report.prot-fdr"))
+        normalization = get_value(fragpipe_params, "ionquant.normalization")
+        params.abundance_normalization_ions = None if normalization is None else normalization != "0"
+        _set_msfragger_precursor_range(params, fragpipe_params)
+        params.min_fragment_mz = None
+        params.max_fragment_mz = None
+        if is_true(fragpipe_params, "quantitation.run-label-free-quant"):
+            params.enable_match_between_runs = _to_bool(get_value(fragpipe_params, "ionquant.mbr"))
+        _set_protein_inference(params, fragpipe_params)
+        return
+
+    user_library_key = "fragdia.library" if dia_engine == "FragDIA" else "diann.library"
+    library = _dia_library_source(fragpipe_params, user_library_key)
+
+    # MSFragger only searches the DIA data itself when it builds the empirical library;
+    # otherwise the quantification engine is the search engine.
+    if library == LIBRARY_EMPIRICAL:
+        params.search_engine = "MSFragger"
+        params.search_engine_version = msfragger_version
+    else:
+        params.search_engine = dia_engine
+        params.search_engine_version = version_info.get(dia_engine)
+
+    if dia_engine == "FragDIA":
+        params.ident_fdr_psm = _fdr_threshold(get_value(fragpipe_params, "fragdia.run-precursor-q"))
+        params.ident_fdr_peptide = _fdr_threshold(get_value(fragpipe_params, "fragdia.run-peptide-q"))
+        params.ident_fdr_protein = _fdr_threshold(get_value(fragpipe_params, "fragdia.global-protein-q"))
+        params.abundance_normalization_ions = _to_bool(get_value(fragpipe_params, "fragdia.normalization"))
+        params.precursor_mass_tolerance = _ppm_tolerance(get_value(fragpipe_params, "fragdia.precursor-tol"))
+        params.fragment_mass_tolerance = _ppm_tolerance(get_value(fragpipe_params, "fragdia.fragment-tol"))
+    else:
+        params.ident_fdr_psm = _fdr_threshold(get_value(fragpipe_params, "diann.run-specific-precursor-qvalue"))
+        params.ident_fdr_peptide = None
+        params.ident_fdr_protein = _fdr_threshold(get_value(fragpipe_params, "diann.run-specific-protein-qvalue"))
+        params.abundance_normalization_ions = _to_bool(get_value(fragpipe_params, "diann.diann-normalize-intensity"))
+        # DIA-NN uses its own mass accuracies, not MSFragger's (which may not even run).
+        diann_cmd_opts = get_value(fragpipe_params, "diann.cmd-opts")
+        params.precursor_mass_tolerance = _diann_mass_tolerance(diann_cmd_opts, "--mass-acc-ms1")
+        params.fragment_mass_tolerance = _diann_mass_tolerance(diann_cmd_opts, "--mass-acc")
+
+    # A predicted library holds the charges and m/z range it was predicted for, and only the
+    # fragments FragCast keeps.
+    if library in (LIBRARY_PREDICTED, LIBRARY_TRANSFER_LEARNING):
+        params.min_precursor_charge = get_value(fragpipe_params, "pred-spec-lib.min-charge")
+        params.max_precursor_charge = get_value(fragpipe_params, "pred-spec-lib.max-charge")
+        params.min_precursor_mz = get_value(fragpipe_params, "pred-spec-lib.min-precursor-mz")
+        params.max_precursor_mz = get_value(fragpipe_params, "pred-spec-lib.max-precursor-mz")
+        params.min_fragment_mz = _fragcast_min_fragment_mz(fragpipe_params)
+    elif library == LIBRARY_EMPIRICAL:
+        _set_msfragger_dia_precursor_range(params, fragpipe_params)
+        params.min_fragment_mz = None
+    elif library == LIBRARY_USER:
+        # The library comes from outside the workflow, which does not state its charges or m/z range.
+        params.min_precursor_charge = None
+        params.max_precursor_charge = None
+        params.min_precursor_mz = None
+        params.max_precursor_mz = None
+        params.min_fragment_mz = None
+    else:
+        _set_msfragger_precursor_range(params, fragpipe_params)
+        params.min_fragment_mz = None
+    params.max_fragment_mz = None
+
+    if dia_engine == "FragDIA":
+        params.enable_match_between_runs = _to_bool(get_value(fragpipe_params, "fragdia.two-pass"))
+        quantification_method = f"FragDIA ({get_value(fragpipe_params, 'fragdia.intensity-mode', '')})"
+        if is_true(fragpipe_params, "fragdia.maxlfq"):
+            quantification_method += ", MaxLFQ"
+        params.quantification_method = quantification_method
+    else:
+        params.enable_match_between_runs = _to_bool(get_value(fragpipe_params, "diann.mbr"))
+        params.quantification_method = _diann_quantification_strategy(fragpipe_params, version_info.get("DIA-NN"))
+
+    params.predictors_library = library
+    if dia_engine == "FragDIA":
+        params.protein_inference = _fragdia_protein_inference(fragpipe_params, library)
+    else:
+        protein_inference = _diann_protein_inference(fragpipe_params, version_info.get("DIA-NN"))
+        if protein_inference is not None:
+            params.protein_inference = protein_inference
 
 
 def extract_params(
@@ -244,21 +1211,18 @@ def extract_params(
     Parameters
     ----------
     file : BytesIO
-        The FragPipe parameter file to parse.
+        The FragPipe parameter file to parse (a file-like object, bytes or a path).
+    json_file : str, optional
+        Path to the JSON file defining the module's parameter fields.
 
     Returns
     -------
     ProteoBenchParameters
         The extracted parameters encapsulated in a `ProteoBenchParameters` object.
     """
-    header, msfragger_version, fragpipe_version, fragpipe_params = read_fragpipe_workflow(file)
-    fragpipe_params = pd.DataFrame.from_records(fragpipe_params, columns=Parameter._fields).set_index(
-        Parameter._fields[0]
-    )["value"]
-
-    # Extract version from header
-    if not fragpipe_version:
-        fragpipe_version = re.match(r"FragPipe \((\d+\.\d+.*)\)", header).group(1)
+    header, version_info, msfragger_version, fragpipe_version, records = parse_workflow_lines(read_workflow_lines(file))
+    fragpipe_params = workflow_to_series(records)
+    fragpipe_version = get_fragpipe_version(fragpipe_version, header, fragpipe_params)
 
     # Initialize ProteoBenchParameters
     params = ProteoBenchParameters(filename=json_file)
@@ -305,103 +1269,86 @@ def extract_params(
         fragment_mass_units = "ppm"
     params.fragment_mass_tolerance = f'[-{fragpipe_params.loc["msfragger.fragment_mass_tolerance"]} {fragment_mass_units}, {fragpipe_params.loc["msfragger.fragment_mass_tolerance"]} {fragment_mass_units}]'
 
-    if fragpipe_params.loc["diann.run-dia-nn"] == "true":
-        params.ident_fdr_protein = fragpipe_params.loc["diann.q-value"]
-        params.ident_fdr_peptide = None
-        params.ident_fdr_psm = fragpipe_params.loc["diann.q-value"]
-        params.abundance_normalization_ions = None
-
+    if "diann.run-dia-nn" in fragpipe_params.index:
+        # FragPipe 24 and earlier
+        _apply_legacy_settings(params, fragpipe_params)
     else:
-        phi_report_cmd = fragpipe_params.loc["phi-report.filter"]
-        params.ident_fdr_psm, params.ident_fdr_peptide, params.ident_fdr_protein = parse_phi_report_filters(
-            phi_report_cmd
-        )
-        params.abundance_normalization_ions = False if fragpipe_params.loc["ionquant.normalization"] == "0" else True
-
-    # Precursor charge settings
-    if fragpipe_params.loc["msfragger.override_charge"] == "true":
-        params.min_precursor_charge = int(fragpipe_params.loc["msfragger.misc.fragger.precursor-charge-lo"])
-        params.max_precursor_charge = int(fragpipe_params.loc["msfragger.misc.fragger.precursor-charge-hi"])
-    else:
-        params.min_precursor_charge = 1
-        params.max_precursor_charge = None
-
-    params.min_precursor_mz = (
-        int(fragpipe_params.loc["msfragger.misc.fragger.digest-mass-lo"]) / params.max_precursor_charge
-        if params.max_precursor_charge
-        else None
-    )
-    params.max_precursor_mz = (
-        int(fragpipe_params.loc["msfragger.misc.fragger.digest-mass-hi"]) / params.min_precursor_charge
-        if params.min_precursor_charge
-        else None
-    )
-
-    params.min_fragment_mz = None
-    params.max_fragment_mz = None
-
-    # Match between runs and quantification method settings
-    if fragpipe_params.loc["quantitation.run-label-free-quant"] == "true":
-        params.enable_match_between_runs = bool(int(fragpipe_params.loc["ionquant.mbr"]))
-    elif fragpipe_params.loc["diann.run-dia-nn"] == "true":
-        diann_quant_dict = {
-            1: "Any LC (high accuracy)",
-            2: "Any LC (high precision)",
-            3: "Robust LC (high accuracy)",
-            4: "Robust LC (high precision)",
-        }
-        params.enable_match_between_runs = (
-            (
-                "diann.fragpipe.cmd-opts" in fragpipe_params.index
-                and "--reanalyse" in fragpipe_params.loc["diann.fragpipe.cmd-opts"]
-            )
-            or ("diann.cmd-opts" in fragpipe_params.index and "--reanalyse" in fragpipe_params.loc["diann.cmd-opts"])
-            or ("diann.mbr" in fragpipe_params.index and fragpipe_params.loc["diann.mbr"] == "true")
-        )
-        params.quantification_method = diann_quant_dict[int(fragpipe_params.loc["diann.quantification-strategy"])]
-
-        if "diann.library" in fragpipe_params.index:
-            if fragpipe_params.loc["diann.library"]:
-                params.predictors_library = "User defined speclib"
-            else:
-                params.predictors_library = "DIANN"
-
-    # Protein inference settings
-    if fragpipe_params.loc["protein-prophet.run-protein-prophet"] == "true":
-        params.protein_inference = f"ProteinProphet: {fragpipe_params.loc['protein-prophet.cmd-opts']}"
+        # FragPipe 25 and later
+        _apply_v25_settings(params, fragpipe_params, version_info, msfragger_version)
 
     params.fill_none()
 
     return params
 
 
-if __name__ == "__main__":
-    # Process FragPipe workflow file and extract parameters
-    files = [
-        "../../../test/params/fragpipe.workflow",
-        "../../../test/params/fragpipe_older.workflow",
-        "../../../test/params/fragpipe_win_paths.workflow",
-        "../../../test/params/fragpipe_v22.workflow",
-        "../../../test/params/fragpipe_fdr_test.workflow",
-        "../../../test/params/fragpipe-version.workflow",
-        "../../../test/params/fragpipe_v23_noMBR.workflow",
-        "../../../test/params/fragpipe_diann.workflow",
-    ]
+def _write_if_changed(path: pathlib.Path, csv_text: str) -> bool:
+    """
+    Write an expected-output CSV unless the file already holds the same rows.
 
-    for file_path in files:
-        file = pathlib.Path(file_path)
+    Rows are compared in any order, so an expected CSV whose content is unchanged keeps its bytes.
+
+    Parameters
+    ----------
+    path : pathlib.Path
+        The CSV file.
+    csv_text : str
+        The new CSV content.
+
+    Returns
+    -------
+    bool
+        True when the file was written.
+    """
+    if path.exists() and sorted(path.read_text(encoding="utf-8").splitlines()) == sorted(csv_text.splitlines()):
+        return False
+    path.write_text(csv_text, encoding="utf-8", newline="\n")
+    return True
+
+
+if __name__ == "__main__":
+    # Write the expected test outputs next to the FragPipe workflow fixtures. Pass fixture names to
+    # process only those, e.g. `python fragger.py fragpipe_v25_DIA_TL-PredLib.workflow`; a CSV whose
+    # rows do not change is left untouched.
+    import argparse
+
+    test_dir = pathlib.Path(__file__).resolve().parents[3] / "test" / "params"
+    dda_json = os.path.join(os.path.dirname(__file__), "json/Quant/quant_lfq_DDA_ion.json")
+    dia_json = os.path.join(os.path.dirname(__file__), "json/Quant/quant_lfq_DIA_ion.json")
+    fixtures = {
+        "fragpipe.workflow": dda_json,
+        "fragpipe_older.workflow": dda_json,
+        "fragpipe_win_paths.workflow": dda_json,
+        "fragpipe_v22.workflow": dda_json,
+        "fragpipe_fdr_test.workflow": dda_json,
+        "fragpipe-version.workflow": dda_json,
+        "fragpipe_v23_noMBR.workflow": dda_json,
+        "fragpipe_diann.workflow": dia_json,
+        "fragpipe_v25_DDA_LFQ-MBR.workflow": dda_json,
+        "fragpipe_v25_DIA_PredLib.workflow": dia_json,
+        "fragpipe_v25_DIA_TL-PredLib.workflow": dia_json,
+        "fragpipe_v25_DIA_EmpLib_template.workflow": dia_json,
+        "fragpipe_v25_DIA_PredLib_diann.workflow": dia_json,
+        "fragpipe_v25_DIA_entrapment_PredLib.workflow": dia_json,
+    }
+    parser = argparse.ArgumentParser(description="Regenerate the expected outputs of the FragPipe test fixtures.")
+    parser.add_argument("names", nargs="*", help=f"fixtures to process (default: all): {', '.join(fixtures)}")
+    names = parser.parse_args().names or list(fixtures)
+    unknown = [name for name in names if name not in fixtures]
+    if unknown:
+        parser.error(f"unknown fixtures: {', '.join(unknown)}")
+
+    for file_name in names:
+        file = test_dir / file_name
         with open(file, "rb") as f:
             _, _, _, data = read_fragpipe_workflow(f)
         df = pd.DataFrame.from_records(data, columns=Parameter._fields).set_index(Parameter._fields[0])
-        df.to_csv(file.with_suffix(".csv"))
+        written = [_write_if_changed(file.with_suffix(".csv"), df.to_csv(lineterminator="\n"))]
         with open(file, "rb") as f:
-            if not "diann" in file_path:
-                params = extract_params(f)
-            else:
-                params = extract_params(
-                    f, json_file=os.path.join(os.path.dirname(__file__), "json/Quant/quant_lfq_DIA_ion.json")
-                )
+            params = extract_params(f, json_file=fixtures[file_name])
         series = pd.Series(params.__dict__)
         print(series)
         print("\n")
-        series.to_csv(file.parent / f"{file.stem}_extracted_params.csv")
+        written.append(
+            _write_if_changed(file.parent / f"{file.stem}_extracted_params.csv", series.to_csv(lineterminator="\n"))
+        )
+        print(f"{file_name}: {'updated' if any(written) else 'unchanged'}")

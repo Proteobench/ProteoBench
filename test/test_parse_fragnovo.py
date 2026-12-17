@@ -5,6 +5,12 @@ The fixture is the real ``<run>.denovo.tsv`` that FragPipe 25.0 wrote for the mo
 scans 0-249, some of which have no candidate, plus spectra whose top-ranked prediction carries
 each modification FragNovo writes. ``ground_truth_subset.csv`` holds the module's ground-truth
 rows for the same spectra, so nothing is downloaded.
+
+``denovo_benchmark_test_tl.fragnovo.denovo.tsv`` holds every candidate of three spectra from FragPipe 25.0's de novo
+transfer-learning workflow on the same data (FragNovo's LoRA weights fine-tuned on the run's MSFragger PSMs, whose
+variable modifications include the ground truth's N-terminal carbamylation plus ammonia loss, 25.980265). Fine-tuned
+FragNovo writes that modification as one token, ``n[25.9803]``, which the built-in weights never do.
+``ground_truth_subset_tl.csv`` holds the ground-truth rows of those spectra.
 """
 
 import io
@@ -33,6 +39,8 @@ MODULE_ID = "denovo_DDA_HCD"
 FRAGNOVO_DIR = Path(__file__).parent / "data" / "denovo" / "results" / "fragnovo"
 FRAGNOVO_RESULTS = FRAGNOVO_DIR / "denovo_benchmark_test.fragnovo.denovo.tsv"
 GROUND_TRUTH_SUBSET = FRAGNOVO_DIR / "ground_truth_subset.csv"
+FRAGNOVO_TL_RESULTS = FRAGNOVO_DIR / "denovo_benchmark_test_tl.fragnovo.denovo.tsv"
+GROUND_TRUTH_SUBSET_TL = FRAGNOVO_DIR / "ground_truth_subset_tl.csv"
 WORKFLOW = Path(__file__).parent / "params" / "denovo" / "fragnovo" / "fragpipe_v25_FragNovo.workflow"
 
 # FragNovo's own columns, the whole of its --output-format native file.
@@ -73,6 +81,13 @@ EXACT_SCANS = {
 ABSENT_SCANS = [14, 15, 16, 21, 249]  # no candidate matched the precursor mass
 RANK_TWO_RIGHT_SCAN = 25  # rank 1 HEQAAAHAADYQR, rank 2 the ground truth HEQAAAHAADGYAR
 
+# Top-ranked n[25.9803]... predictions of the fine-tuned run that equal the ground truth.
+TL_EXACT_SCANS = {
+    41566: "[Formula:H-2C1O1]-EVFDYAVLR",
+    49669: "[Formula:H-2C1O1]-C[UNIMOD:4]MSNFALGR",
+    51881: "[Formula:H-2C1O1]-QQAQQPSDMQAAYQQEQAR",
+}
+
 
 def _scan(spectrum_id: pd.Series) -> pd.Series:
     return spectrum_id.str.extract(r"scan=(\d+)", expand=False).astype(int)
@@ -91,14 +106,18 @@ def loaded():
     return load_input_file(FRAGNOVO_RESULTS, TOOL)
 
 
-@pytest.fixture
-def ground_truth(tmp_path, monkeypatch):
-    """Point the parser at the ground-truth subset instead of the server copy."""
-    df = pd.read_csv(GROUND_TRUTH_SUBSET)
+def _use_ground_truth(subset, tmp_path, monkeypatch):
+    """Point the parser at a ground-truth subset instead of the server copy."""
+    df = pd.read_csv(subset)
     df.to_csv(tmp_path / parse_settings_module.GROUND_TRUTH_FILENAME, index=False, compression="gzip")
     monkeypatch.setattr(parse_settings_module, "GROUND_TRUTH_DIR_SERVER", str(tmp_path / "server"))
     monkeypatch.setattr(parse_settings_module, "GROUND_TRUTH_DIR_LOCAL_DENOVO", str(tmp_path))
     return df
+
+
+@pytest.fixture
+def ground_truth(tmp_path, monkeypatch):
+    return _use_ground_truth(GROUND_TRUTH_SUBSET, tmp_path, monkeypatch)
 
 
 @pytest.fixture
@@ -212,7 +231,10 @@ class TestParseSettings:
             ("n[42.0106]MVVEVSK", "[UNIMOD:1]-MVVEVSK"),
             ("n[43.0058]MTFVTGC[57.0215]K", "[UNIMOD:5]-MTFVTGC[UNIMOD:4]K"),
             ("n[-17.0265]QHLDNVR", "[UNIMOD:385]-QHLDNVR"),
-            # Carbamylation plus ammonia loss, as the ground truth writes it.
+            # Carbamylation plus ammonia loss, as the ground truth writes it: one token from fine-tuned FragNovo,
+            # or the two N-terminal modifications stacked.
+            ("n[25.9803]QHLDNVR", "[Formula:H-2C1O1]-QHLDNVR"),
+            ("n[25.9803]C[57.0215]MSNFALGR", "[Formula:H-2C1O1]-C[UNIMOD:4]MSNFALGR"),
             ("n[43.0058]n[-17.0265]QHLDNVR", "[Formula:H-2C1O1]-QHLDNVR"),
             ("n[-17.0265]n[43.0058]QHLDNVR", "[Formula:H-2C1O1]-QHLDNVR"),
         ],
@@ -221,8 +243,10 @@ class TestParseSettings:
         assert parser.format_sequence(prediction) == proforma
         assert parse_peptidoform_or_none(proforma) is not None
 
-    def test_every_modification_in_the_fixture_is_mapped(self, parser, raw):
-        converted = raw["prediction"].map(parser.format_sequence)
+    @pytest.mark.parametrize("results", [FRAGNOVO_RESULTS, FRAGNOVO_TL_RESULTS], ids=["built-in", "fine-tuned"])
+    def test_every_modification_in_the_fixture_is_mapped(self, parser, results):
+        predictions = pd.read_csv(results, sep="\t", dtype=str, keep_default_na=False)["prediction"]
+        converted = predictions.map(parser.format_sequence)
         assert not converted.str.contains(r"n\[|\[-?\d", regex=True).any()
         assert converted.map(parse_peptidoform_or_none).notna().all()
 
@@ -298,6 +322,34 @@ class TestScoring:
 
     def test_the_top_ranked_candidate_is_scored(self, scored):
         assert scored.loc[RANK_TWO_RIGHT_SCAN, "match_type"] != "exact"
+
+
+class TestFineTunedFragNovo:
+    """Fine-tuned FragNovo's n[25.9803] predictions are read, not dropped as unparsable and counted as missing."""
+
+    @pytest.fixture
+    def tl_standard(self, tmp_path, monkeypatch, parser):
+        _use_ground_truth(GROUND_TRUTH_SUBSET_TL, tmp_path, monkeypatch)
+        return parser.convert_to_standard_format(load_input_file(FRAGNOVO_TL_RESULTS, TOOL))
+
+    def test_top_ranked_predictions_get_the_ground_truth_proforma(self, tl_standard):
+        rows = tl_standard.set_index("spectrum_id")
+        assert sorted(rows.index) == sorted(TL_EXACT_SCANS)
+        for scan, proforma in TL_EXACT_SCANS.items():
+            assert rows.loc[scan, "proforma"] == proforma
+            assert rows.loc[scan, "peptidoform"] == rows.loc[scan, "peptidoform_ground_truth"]
+
+    def test_scores_line_up_with_the_scored_positions(self, tl_standard, parser):
+        predicted = tl_standard.dropna(subset="peptidoform")
+        assert len(predicted) == len(TL_EXACT_SCANS)
+        expected = predicted["peptidoform"].map(parser.get_length_peptidoform_with_nterm)
+        assert predicted["aa_scores"].map(len).equals(expected)
+
+    def test_scored_as_exact_matches(self, tl_standard, no_species_download):
+        scored = DenovoScores().generate_intermediate(tl_standard).set_index("spectrum_id")
+        for scan in TL_EXACT_SCANS:
+            assert scored.loc[scan, "match_type"] == "exact"
+            assert scored.loc[scan, "aa_exact_dn"].all()
 
 
 def test_benchmarking_end_to_end(monkeypatch, ground_truth, no_species_download):

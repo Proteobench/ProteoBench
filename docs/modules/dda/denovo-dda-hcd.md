@@ -278,7 +278,9 @@ FragNovo writes up to five candidates per spectrum; ProteoBench evaluates the to
 `<run>.denovo.tsv`, ProteoBench reads `spectrum_id` (from `scan=<number>` in the MGF title, or
 from `index=<number>`, the spectrum position msconvert writes), `prediction`, `score`, and
 `AA_post_score` (amino-acid scores). FragNovo's mass-delta modifications (e.g. `C[57.0215]`,
-`n[42.0106]`) are converted to ProForma automatically.
+`n[42.0106]`) are converted to ProForma automatically, including `n[25.9803]`, the single token
+for N-terminal carbamylation plus ammonia loss that FragNovo writes after LoRA fine-tuning on PSMs
+that carry it.
 
 From `fragpipe.workflow`, ProteoBench reports the FragPipe version, the checkpoint as
 `FragNovo <version> (<model> model, built-in weights)`, the precursor mass tolerance, the isotope

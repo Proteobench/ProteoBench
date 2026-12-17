@@ -14,9 +14,13 @@
 "pattern" = "(?:scan|index)=(\\d+)"
 
 # FragNovo writes modifications as mass deltas after the residue, and N-terminal ones as n[mass]
-# before the first residue. Replaced in this order, so the stacked N-terminal spellings come first.
+# before the first residue. Replaced in this order, so the carbamylation plus ammonia loss spellings come first.
+# Fine-tuned FragNovo (FragPipe's de novo transfer-learning workflow, trained on PSMs of a search with this
+# modification as MSFragger variable modification 25.980265) writes it as one token, n[25.9803]; an unmapped
+# token makes the prediction unparsable, and the parser then drops it as if FragNovo had predicted nothing.
 [sequence_mapper]
 [sequence_mapper.replacement_dict]
+"n[25.9803]" = "[Formula:H-2C1O1]-"
 "n[43.0058]n[-17.0265]" = "[Formula:H-2C1O1]-"
 "n[-17.0265]n[43.0058]" = "[Formula:H-2C1O1]-"
 "n[42.0106]" = "[UNIMOD:1]-"

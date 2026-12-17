@@ -28,6 +28,48 @@ class EntrapmentScores(ScoreBase):
         """Initialize the EntrapmentScores object."""
         pass
 
+    @staticmethod
+    def _validated_q_values(df: pd.DataFrame, score_col: str) -> pd.Series:
+        """
+        Return the selected q-values after validating the input column.
+
+        Parameters
+        ----------
+        df : pd.DataFrame
+            Input containing the selected confidence column.
+        score_col : str
+            Name of the column to validate.
+
+        Returns
+        -------
+        pd.Series
+            Nonempty series of finite numeric q-values in [0, 1].
+
+        Raises
+        ------
+        ParseError
+            If the selected column is missing, ambiguous, empty, or invalid.
+        """
+        if score_col not in df.columns:
+            raise ParseError(f"Necessary column '{score_col}' not found in the input DataFrame.")
+
+        q_values = df[score_col]
+        if not isinstance(q_values, pd.Series):
+            raise ParseError(f"Expected exactly one '{score_col}' column in the input DataFrame.")
+        if q_values.empty:
+            raise ParseError(f"Column '{score_col}' must contain at least one q-value.")
+
+        dtype = q_values.dtype
+        numeric = pd.api.types.is_integer_dtype(dtype) or pd.api.types.is_float_dtype(dtype)
+        if pd.api.types.is_object_dtype(dtype):
+            numeric = pd.api.types.infer_dtype(q_values, skipna=True) in {"integer", "floating", "mixed-integer-float"}
+        if not numeric or q_values.isna().any() or not q_values.between(0, 1).all():
+            raise ParseError(
+                f"Column '{score_col}' must contain only finite numeric q-values in [0, 1]. "
+                "Check the selected confidence column for missing or invalid values."
+            )
+        return q_values
+
     def generate_intermediate(
         self,
         filtered_df: pd.DataFrame,
@@ -43,7 +85,8 @@ class EntrapmentScores(ScoreBase):
         ----------
         filtered_df : pd.DataFrame
             DataFrame containing the filtered data with target/entrapment labels
-            and peptide pair indices already assigned.
+            and peptide pair indices already assigned. The q-values must be
+            numeric, finite, and within [0, 1].
 
         Returns
         -------
@@ -61,6 +104,8 @@ class EntrapmentScores(ScoreBase):
         for col in necessary_columns:
             if col not in filtered_df.columns:
                 raise ParseError(f"Necessary column '{col}' not found in the input DataFrame.")
+
+        self._validated_q_values(filtered_df, "Q-Value")
 
         if "Raw file" not in filtered_df.columns:
             filtered_df = filtered_df.copy()
@@ -279,14 +324,15 @@ class EntrapmentScores(ScoreBase):
             Mapping of ``{threshold: {lower_bound_FDP, combined_FDP, paired_FDP, nr_id_features}}``.
             Thresholds where no targets are identified are omitted.
         """
-        max_q = float(df["Q-Value"].max())
+        q_values = self._validated_q_values(df, "Q-Value")
+        max_q = float(q_values.max())
         fixed_thresholds = [t for t in (0.001, 0.01, 0.05, 0.1, 1.0) if t <= max_q]
         linspace_thresholds = list(np.linspace(max_q / n_intervals, max_q, n_intervals))
         thresholds = sorted(set(fixed_thresholds + linspace_thresholds))
 
         result: Dict[float, Dict[str, float]] = {}
         for threshold in thresholds:
-            subset = df[df["Q-Value"] <= threshold]
+            subset = df[q_values <= threshold]
             if subset.empty or (subset["Target or Entrapment"] == "target").sum() == 0:
                 continue
             key = round(float(threshold), 8)
@@ -361,8 +407,8 @@ class EntrapmentScores(ScoreBase):
             DataFrame containing the intermediate data for one entrapment run.
             Must contain the column specified by ``score_col``.
         score_col : str, optional
-            Name of the Q-value (or equivalent score) column. Defaults to
-            ``"Q-Value"``.
+            Name of the q-value column. Values must be numeric, finite, and
+            within [0, 1]. Defaults to ``"Q-Value"``.
 
         Returns
         -------
@@ -370,7 +416,7 @@ class EntrapmentScores(ScoreBase):
             The maximum value found in ``score_col``, interpreted as the applied
             FDR threshold.
         """
-        return float(df[score_col].max())
+        return float(EntrapmentScores._validated_q_values(df, score_col).max())
 
     def calculate_metrics(
         self,

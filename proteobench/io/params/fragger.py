@@ -16,8 +16,8 @@ Two layouts are supported:
   thresholds have their own keys (``phi-report.psm-fdr`` etc.) and the precursor m/z range is
   ``msfragger.misc.fragger.precursor-mz-lo/hi``.
 
-The layout is chosen by key presence: a workflow holding ``diann.run-dia-nn`` is parsed exactly
-as before FragPipe 25 was supported.
+The layout is chosen by key presence: a workflow holding ``diann.run-dia-nn`` is parsed as before
+FragPipe 25 was supported, except for the DIA-NN quantification strategy, whose label was wrong.
 """
 
 from __future__ import annotations
@@ -52,16 +52,17 @@ MISSING_VERSIONS = frozenset({"n/a", "na", "null", "none", ""})
 # Header of FragPipe 22 and earlier workflows: "# FragPipe (22.0) runtime properties".
 HEADER_VERSION_PATTERN = r"FragPipe(?:Plus)? \((\d+\.\d+.*)\)"
 
-# FragPipe 25: diann.quantification-strategy-2 index -> label shown in the DIA-NN panel. FragPipe
-# uses this setting with DIA-NN 1.9 and later.
+# diann.quantification-strategy-2 index -> label shown in the DIA-NN panel. FragPipe uses this
+# setting with DIA-NN 1.9 and later.
 DIANN_QUANTIFICATION_STRATEGY_2 = {
     0: "Legacy (direct)",
     1: "QuantUMS (high accuracy)",
     2: "QuantUMS (high precision)",
 }
 
-# FragPipe 25: diann.quantification-strategy index (0-based) -> label shown in the DIA-NN panel.
-# FragPipe uses this setting instead of diann.quantification-strategy-2 with DIA-NN older than 1.9.
+# diann.quantification-strategy index (0-based, in every FragPipe version) -> label shown in the
+# DIA-NN panel. FragPipe uses this setting instead of diann.quantification-strategy-2 with DIA-NN
+# older than 1.9.
 DIANN_QUANTIFICATION_STRATEGY = {
     0: "Any LC (high accuracy)",
     1: "Any LC (high precision)",
@@ -71,6 +72,14 @@ DIANN_QUANTIFICATION_STRATEGY = {
 
 # First DIA-NN version for which FragPipe uses diann.quantification-strategy-2 (QuantUMS).
 DIANN_QUANTUMS_VERSION = (1, 9)
+
+# DIA-NN version in the path of the DIA-NN binary, e.g. "tools/diann/1.8.2_beta_8/windows/DiaNN.exe"
+# or "DIA-NN/2.6.1/diann.exe". FragPipe 22 and earlier do not write a "# DIA-NN version" line.
+DIANN_PATH_VERSION_PATTERN = re.compile(r"[\\/]dia-?nn[\\/]+(\d[^\\/]*)[\\/]", re.IGNORECASE)
+
+# DIA-NN bundled with FragPipe 20 to 24, assumed when the workflow does not tell the version. Earlier
+# FragPipe versions bundle an older DIA-NN, which uses the same setting.
+DIANN_BUNDLED_VERSION = "1.8.2 beta 8"
 
 # FragPipe 25: where the spectral library searched by the DIA quantification step comes from.
 LIBRARY_USER = "User defined speclib"
@@ -650,7 +659,7 @@ def _option_label(value: Any, labels: dict[int, str]) -> str | None:
 
 def _diann_quantification_strategy(fragpipe_params: pd.Series, diann_version: str | None) -> str | None:
     """
-    Report the DIA-NN quantification strategy a FragPipe 25 workflow runs DIA-NN with.
+    Report the DIA-NN quantification strategy a FragPipe workflow runs DIA-NN with.
 
     FragPipe has two drop-downs: ``diann.quantification-strategy-2`` (Legacy/QuantUMS), used with
     DIA-NN 1.9 and later, and ``diann.quantification-strategy`` (Any LC/Robust LC), used with
@@ -661,7 +670,7 @@ def _diann_quantification_strategy(fragpipe_params: pd.Series, diann_version: st
     fragpipe_params : pd.Series
         The workflow parameters indexed by name.
     diann_version : str or None
-        The DIA-NN version of the ``# Version info:`` block, or None when not stated.
+        The DIA-NN version, or None when not known.
 
     Returns
     -------
@@ -673,6 +682,28 @@ def _diann_quantification_strategy(fragpipe_params: pd.Series, diann_version: st
         return _option_label(get_value(fragpipe_params, "diann.quantification-strategy"), DIANN_QUANTIFICATION_STRATEGY)
     # DIA-NN 1.9 or later, or a version that is not stated (e.g. a workflow template).
     return _option_label(get_value(fragpipe_params, "diann.quantification-strategy-2"), DIANN_QUANTIFICATION_STRATEGY_2)
+
+
+def _legacy_diann_version(fragpipe_params: pd.Series, version_info: dict[str, str]) -> str:
+    """
+    Tell which DIA-NN version a FragPipe 24 or earlier workflow runs.
+
+    Parameters
+    ----------
+    fragpipe_params : pd.Series
+        The workflow parameters indexed by name.
+    version_info : dict of str to str
+        The tool versions of the ``# Version info:`` block, which FragPipe 22 and earlier do not write.
+
+    Returns
+    -------
+    str
+        The stated version, else the one in the path of the DIA-NN binary, else the bundled one.
+    """
+    if "DIA-NN" in version_info:
+        return version_info["DIA-NN"]
+    match = DIANN_PATH_VERSION_PATTERN.search(str(get_value(fragpipe_params, "fragpipe-config.bin-diann", "")))
+    return match.group(1).replace("_", " ") if match else DIANN_BUNDLED_VERSION
 
 
 def _diann_mass_tolerance(cmd_opts: Any, flag: str) -> str:
@@ -985,12 +1016,14 @@ def _diann_protein_inference(fragpipe_params: pd.Series, diann_version: str | No
     return DIANN_PROTEIN_INFERENCE
 
 
-def _apply_legacy_settings(params: ProteoBenchParameters, fragpipe_params: pd.Series) -> None:
+def _apply_legacy_settings(
+    params: ProteoBenchParameters, fragpipe_params: pd.Series, version_info: dict[str, str]
+) -> None:
     """
     Set the version-specific parameters of a FragPipe 24 or earlier workflow.
 
-    This is the parsing used before FragPipe 25 was supported, kept unchanged so that the
-    parameters of earlier submissions are extracted exactly as before.
+    This is the parsing used before FragPipe 25 was supported, except for the DIA-NN quantification
+    strategy: its labels were shifted by one, and DIA-NN 1.9 and later uses another setting.
 
     Parameters
     ----------
@@ -998,6 +1031,8 @@ def _apply_legacy_settings(params: ProteoBenchParameters, fragpipe_params: pd.Se
         The parameters to update.
     fragpipe_params : pd.Series
         The workflow parameters indexed by name.
+    version_info : dict of str to str
+        The tool versions of the ``# Version info:`` block.
     """
     if fragpipe_params.loc["diann.run-dia-nn"] == "true":
         params.ident_fdr_protein = fragpipe_params.loc["diann.q-value"]
@@ -1038,19 +1073,6 @@ def _apply_legacy_settings(params: ProteoBenchParameters, fragpipe_params: pd.Se
     if fragpipe_params.loc["quantitation.run-label-free-quant"] == "true":
         params.enable_match_between_runs = bool(int(fragpipe_params.loc["ionquant.mbr"]))
     elif fragpipe_params.loc["diann.run-dia-nn"] == "true":
-        # Known off-by-one, kept so that earlier submissions keep their labels: FragPipe stores this
-        # drop-down index 0-based (0 "Any LC (high accuracy)" ... 3 "Robust LC (high precision)", the
-        # value of every FragPipe 24 template), but this map reads it 1-based, so 3 is labelled
-        # "Robust LC (high accuracy)". The FragPipe 25 path uses the correct 0-based labels
-        # (DIANN_QUANTIFICATION_STRATEGY), so FragPipe 24 and 25 labels of the same setting differ.
-        # Index 0 has no 1-based counterpart; it gets its correct label instead of failing.
-        diann_quant_dict = {
-            0: "Any LC (high accuracy)",
-            1: "Any LC (high accuracy)",
-            2: "Any LC (high precision)",
-            3: "Robust LC (high accuracy)",
-            4: "Robust LC (high precision)",
-        }
         params.enable_match_between_runs = (
             (
                 "diann.fragpipe.cmd-opts" in fragpipe_params.index
@@ -1059,7 +1081,9 @@ def _apply_legacy_settings(params: ProteoBenchParameters, fragpipe_params: pd.Se
             or ("diann.cmd-opts" in fragpipe_params.index and "--reanalyse" in fragpipe_params.loc["diann.cmd-opts"])
             or ("diann.mbr" in fragpipe_params.index and fragpipe_params.loc["diann.mbr"] == "true")
         )
-        params.quantification_method = diann_quant_dict[int(fragpipe_params.loc["diann.quantification-strategy"])]
+        params.quantification_method = _diann_quantification_strategy(
+            fragpipe_params, _legacy_diann_version(fragpipe_params, version_info)
+        )
 
         if "diann.library" in fragpipe_params.index:
             if fragpipe_params.loc["diann.library"]:
@@ -1271,7 +1295,7 @@ def extract_params(
 
     if "diann.run-dia-nn" in fragpipe_params.index:
         # FragPipe 24 and earlier
-        _apply_legacy_settings(params, fragpipe_params)
+        _apply_legacy_settings(params, fragpipe_params, version_info)
     else:
         # FragPipe 25 and later
         _apply_v25_settings(params, fragpipe_params, version_info, msfragger_version)

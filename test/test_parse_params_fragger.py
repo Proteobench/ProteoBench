@@ -1,5 +1,6 @@
 import io
 import math
+import re
 from pathlib import Path
 
 import pandas as pd
@@ -569,17 +570,38 @@ def test_legacy_parsing_is_unchanged():
 @pytest.mark.parametrize(
     "value,label",
     [
-        # FragPipe stores the index 0-based; the FragPipe 24 map reads it 1-based. The labels of
-        # earlier submissions are kept, so 3 (Robust LC (high precision)) keeps its old label.
-        ("3", "Robust LC (high accuracy)"),
-        ("2", "Any LC (high precision)"),
-        ("1", "Any LC (high accuracy)"),
-        # Index 0 used to raise KeyError(0); it gets its correct label.
+        # FragPipe stores the index 0-based in every version.
+        ("3", "Robust LC (high precision)"),
+        ("2", "Robust LC (high accuracy)"),
+        ("1", "Any LC (high precision)"),
         ("0", "Any LC (high accuracy)"),
     ],
 )
 def test_legacy_diann_quantification_strategy(value, label):
     content = _replace_setting(_read_workflow("fragpipe_diann.workflow"), "diann.quantification-strategy", value)
+    assert _extract(content, DIA_JSON).quantification_method == label
+
+
+@pytest.mark.parametrize(
+    "version_line,diann_path,label",
+    [
+        # The stated version decides, whatever the path says.
+        (b"# DIA-NN version 2.6.1 Academia\n", "/tools/diann/1.8.2_beta_8/linux/diann", "QuantUMS (high precision)"),
+        (b"# DIA-NN version 1.8.2 beta 8\n", "/DIA-NN/2.6.1/diann.exe", "Robust LC (high precision)"),
+        # FragPipe 22 and earlier state no version: it is read from the path.
+        (b"", r"C\:\\FragPipe-22.0\\tools\\diann\\1.8.2_beta_8\\win\\DiaNN.exe", "Robust LC (high precision)"),
+        (b"", r"C\:\\DIA-NN\\2.6.1\\diann.exe", "QuantUMS (high precision)"),
+        # No version at all: the bundled DIA-NN 1.8.2 beta 8.
+        (b"", "", "Robust LC (high precision)"),
+    ],
+)
+def test_legacy_diann_version_selects_the_strategy_setting(version_line, diann_path, label):
+    content = _read_workflow("fragpipe_diann.workflow")
+    content, n_versions = re.subn(rb"(?m)^# DIA-NN version .*\r?\n", version_line, content)
+    content, n_paths = re.subn(
+        rb"(?m)^fragpipe-config\.bin-diann=.*$", lambda _: f"fragpipe-config.bin-diann={diann_path}".encode(), content
+    )
+    assert (n_versions, n_paths) == (1, 1)
     assert _extract(content, DIA_JSON).quantification_method == label
 
 

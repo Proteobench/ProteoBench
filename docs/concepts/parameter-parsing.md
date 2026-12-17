@@ -211,7 +211,7 @@ This table applies to workflows saved by FragPipe 24 and earlier, which hold the
 | max_precursor_mz          |  Calculated by dividing the maximum peptide mass set for digestion (**msfragger.misc.fragger.digest-mass-hi**) by the minimum precursor charge     |
 | min_fragment_mz          |   Not parsed    |
 | max_fragment_mz          |   Not parsed    |
-| quantification_method    |     If not DIA-NN quant, not parsed (TODO)<br>if DIA-NN quant, parsed from **diann.quantification-strategy**: 0 and 1 → `Any LC (high accuracy)`, 2 → `Any LC (high precision)`, 3 → `Robust LC (high accuracy)`<br>FragPipe numbers this drop-down from 0 (0 `Any LC (high accuracy)` to 3 `Robust LC (high precision)`), so the labels of 1 to 3 are shifted by one: 3 is shown as `Robust LC (high accuracy)`, while FragPipe means `Robust LC (high precision)`. These labels are kept as before, so that earlier submissions keep theirs; FragPipe 25 workflows get the correct labels (see the next section)        |
+| quantification_method    |     If not DIA-NN quant, not parsed (TODO)<br>if DIA-NN quant with DIA-NN older than 1.9, parsed from **diann.quantification-strategy**: 0 → `Any LC (high accuracy)`, 1 → `Any LC (high precision)`, 2 → `Robust LC (high accuracy)`, 3 → `Robust LC (high precision)`<br>with DIA-NN 1.9 and later, parsed from **diann.quantification-strategy-2**: 0 → `Legacy (direct)`, 1 → `QuantUMS (high accuracy)`, 2 → `QuantUMS (high precision)`<br>The DIA-NN version comes from the `# DIA-NN version` line or from the path in **fragpipe-config.bin-diann**; without either, the bundled 1.8.2 beta 8 is assumed        |
 | abundance_normalization_ions | If not DIA-NN quant, parsed from **ionquant.normalization**<br>if DIA-NN quant, not parsed        |
 | protein_inference        |     If **protein-prophet.run-protein-prophet** is true, parsed from **protein-prophet.cmd-opts** (prefixed `"ProteinProphet: "`)        |
 | predictors_library       |     If DIA-NN quant and **diann.library** is set, `"User defined speclib"`; if DIA-NN quant and unset, `"DIANN"`; otherwise not parsed        |
@@ -367,8 +367,8 @@ Example version file [here](https://github.com/Proteobench/ProteoBench/blob/main
 | fixed_mods               |      Parsed from **CommonParameters.ListOfModsFixed**, converted from MetaMorpheus's `"{mod} on {residue}"` format to ProForma-like notation (handles Pep/Prot N-/C-term qualifiers)       |
 | variable_mods            |      Parsed from **CommonParameters.ListOfModsVariable**, same conversion as fixed_mods       |
 | max_mods                 |      Parsed from **CommonParameters.DigestionParams.MaxModsForPeptide**       |
-| min_precursor_charge     |      Parsed from **CommonParameters.PrecursorDeconvolutionParameters.MinAssumedChargeState**       |
-| max_precursor_charge     |      Parsed from **CommonParameters.PrecursorDeconvolutionParameters.MaxAssumedChargeState**       |
+| min_precursor_charge     |      Not parsed if **CommonParameters.UseProvidedPrecursorInfo** is true (the MetaMorpheus default; the scan-header charge is then searched without a charge limit)<br>If false, parsed from **CommonParameters.PrecursorDeconvolutionParameters.MinAssumedChargeState**       |
+| max_precursor_charge     |      Not parsed if **CommonParameters.UseProvidedPrecursorInfo** is true (the MetaMorpheus default; the scan-header charge is then searched without a charge limit)<br>If false, parsed from **CommonParameters.PrecursorDeconvolutionParameters.MaxAssumedChargeState**       |
 | min_precursor_mz          |  Not parsed |
 | max_precursor_mz          |  Not parsed     |
 | min_fragment_mz          |   Not parsed    |

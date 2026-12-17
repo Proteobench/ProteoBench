@@ -267,10 +267,20 @@ class TestUnsupportedModifications:
             _module()._apply_mapping(standard)
 
     def test_unknown_unimod_is_rejected(self, tmp_path):
-        path = self._with_modified_row(tmp_path, lambda seq: seq[:1] + "(UniMod:21)" + seq[1:])
-        with pytest.warns(UserWarning, match="UNIMOD:21"):
-            standard = _standard(path)
+        standard = _standard(self._with_modified_row(tmp_path, lambda seq: seq[:1] + "(UniMod:21)" + seq[1:]))
+        # Kept as the tag, as for DIA-NN results.
+        assert standard["Sequence"].str.contains("[(unimod:21)]", regex=False).sum() == 1
         with pytest.raises(EntrapmentError, match="unimod:21"):
+            _module()._apply_mapping(standard)
+
+    @pytest.mark.parametrize(
+        "rewrite", [lambda seq: seq[:1] + "[+100.0000]" + seq[1:], lambda seq: "n[+100.0000]" + seq]
+    )
+    def test_mass_tag_is_rejected(self, tmp_path, rewrite):
+        """FragDIA writes a modification without a UniMod accession as its mass; it must not pass as unmodified."""
+        standard = _standard(self._with_modified_row(tmp_path, rewrite))
+        assert standard["Sequence"].str.contains("[+100.0000]", regex=False).sum() == 1
+        with pytest.raises(EntrapmentError, match=r"\+100\.0000"):
             _module()._apply_mapping(standard)
 
 

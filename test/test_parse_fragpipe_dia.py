@@ -9,20 +9,13 @@ ProteoBench DIA Astral data.
 
 import hashlib
 import os
-import warnings
 
 import numpy as np
 import pandas as pd
 import pytest
 import toml
 
-from proteobench.io.parsing.parse_ion import (
-    _FRAGDIA_UNIMOD_TO_IONQUANT_MASS,
-    _fragdia_to_ionquant_modified_sequence,
-    _is_fragdia_precursor_table,
-    _normalize_fragdia_modified_sequences,
-    load_input_file,
-)
+from proteobench.io.parsing.parse_ion import load_input_file
 from proteobench.io.parsing.parse_settings import ParseSettingsBuilder
 from proteobench.modules.constants import MODULE_SETTINGS_DIRS
 from proteobench.modules.quant.quant_lfq_ion_DIA_Astral import DIAQuantIonModuleAstral
@@ -127,54 +120,94 @@ def _assert_parsed(standard, replicate_to_raw, parser):
     assert sorted(replicate_to_raw) == ["A", "B"]
 
 
-class TestDetection:
-    def test_fragdia_table_is_detected(self):
-        assert _is_fragdia_precursor_table(pd.read_csv(FRAGDIA_FIXTURE, sep="\t", nrows=5))
-
-    @pytest.mark.parametrize("path", [IONQUANT_DIA_FIXTURE, IONQUANT_DDA_FIXTURE])
-    def test_ionquant_tables_are_not_detected(self, path):
-        assert not _is_fragdia_precursor_table(pd.read_csv(path, sep="\t", nrows=5))
+def _precursor_ions(module_id, sequences, input_format="FragPipe", column="Modified Sequence"):
+    """Precursor ions (charge 2) that a module's TOML gives for modified sequences as a tool writes them."""
+    df = pd.DataFrame({column: sequences, "Charge": [2] * len(sequences)})
+    return _parser(module_id, input_format).modification_parser.convert_to_proforma(df, "ion")["precursor ion"].tolist()
 
 
-class TestModificationConversion:
+class TestModificationParsing:
+    """The DIA FragPipe TOMLs read FragDIA's modifications; the loader leaves them as FragDIA writes them."""
+
+    @pytest.mark.parametrize("module_id", DIA_ION_MODULES)
+    def test_same_names_as_diann(self, module_id):
+        """FragDIA and DIA-NN write the same UniMod tags, so the TOMLs name them alike.
+
+        The patterns differ only in that the FragPipe one also reads FragDIA's ``[+mass]`` tags.
+        """
+        settings = {
+            name: toml.load(os.path.join(MODULE_SETTINGS_DIRS[module_id], name))["modifications_parser"]
+            for name in ("parse_settings_fragpipe_DIA.toml", "parse_settings_diann.toml")
+        }
+        fragpipe, diann = settings.values()
+        assert fragpipe.pop("parse_column") == "Modified Sequence"
+        diann.pop("parse_column")
+        assert fragpipe.pop("pattern") == diann.pop("pattern") + r"|(?<=\[)[^\[\]]+(?=\])"
+        assert fragpipe == diann
+
+    @pytest.mark.parametrize("module_id", DIA_ION_MODULES)
     @pytest.mark.parametrize(
-        "fragdia,ionquant",
+        "fragdia,precursor_ion",
         [
-            ("AAADTLQGPM(UniMod:35)QAAYR", "AAADTLQGPM[15.9949]QAAYR"),
-            ("AAAGEFADDPC(UniMod:4)SSVK", "AAAGEFADDPC[57.0215]SSVK"),
-            ("n(UniMod:1)AAAAAAGAGPEM(UniMod:35)VR", "n[42.0106]AAAAAAGAGPEM[15.9949]VR"),
-            # Earlier FragDIA builds wrote the N-terminal acetyl without the "n".
-            ("(UniMod:1)AAAAGGPC(UniMod:4)VR", "n[42.0106]AAAAGGPC[57.0215]VR"),
-            # IonQuant writes every delta mass with four decimals, pyro-Glu included.
-            ("Q(UniMod:28)TAPEK", "Q[-17.0265]TAPEK"),
-            ("E(UniMod:27)TAPEK", "E[-18.0106]TAPEK"),
-            ("PEPS(+79.9663)K", "PEPS[79.9663]K"),
-            ("PEPTIDEK", "PEPTIDEK"),
+            # FragDIA writes a modification without a UniMod accession (a custom variable modification)
+            # as its mass in brackets, on a residue or the N-terminus.
+            ("AADS[+100.0000]PSMASNIDEK", "AADS[+100.0000]PSMASNIDEK/2"),
+            ("n[+100.0000]AADSPSMASNIDEK", "[+100.0000]-AADSPSMASNIDEK/2"),
+            ("AADSPSMASNIDEK[+100.0000]", "AADSPSMASNIDEK[+100.0000]/2"),
+            ("n(UniMod:1)AADS[+100.0000]PSM(UniMod:35)ASNIDEK", "[Acetyl]-AADS[+100.0000]PSM[Oxidation]ASNIDEK/2"),
         ],
     )
-    def test_known_tags_become_ionquant_masses(self, fragdia, ionquant):
-        unknown = set()
-        assert _fragdia_to_ionquant_modified_sequence(fragdia, unknown) == ionquant
-        assert unknown == set()
+    def test_mass_tags_are_kept(self, module_id, fragdia, precursor_ion):
+        assert _precursor_ions(module_id, [fragdia]) == [precursor_ion]
 
-    def test_unknown_unimod_is_kept_as_accession(self):
-        unknown = set()
-        converted = _fragdia_to_ionquant_modified_sequence("n(UniMod:1)PEPS(UniMod:21)K", unknown)
-        assert converted == "n[42.0106]PEPS[UNIMOD:21]K"
-        assert unknown == {"UNIMOD:21"}
+    @pytest.mark.parametrize("module_id", DIA_ION_MODULES)
+    def test_modified_and_unmodified_precursors_stay_apart(self, module_id):
+        forms = [
+            "AADSPSMASNIDEK",
+            "AADS[+100.0000]PSMASNIDEK",
+            "n[+100.0000]AADSPSMASNIDEK",
+            "AADS(UniMod:21)PSMASNIDEK",
+        ]
+        assert len(set(_precursor_ions(module_id, forms))) == len(forms)
 
-    def test_normalization_keeps_missing_values_and_warns_once(self):
-        series = pd.Series(["PEPS(UniMod:21)K", None, "PEPT(UniMod:21)K", "C(UniMod:4)K"])
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            converted = _normalize_fragdia_modified_sequences(series)
-        messages = [str(w.message) for w in caught]
-        assert len(messages) == 1 and "UNIMOD:21" in messages[0]
-        # The example names the accession as it appears in the precursor ions: in lower case.
-        assert "[unimod:21]" in messages[0]
-        assert converted.tolist()[0] == "PEPS[UNIMOD:21]K"
-        assert pd.isna(converted.iloc[1])
-        assert converted.iloc[3] == "C[57.0215]K"
+    @pytest.mark.parametrize("module_id", DIA_ION_MODULES)
+    @pytest.mark.parametrize(
+        "fragdia,precursor_ion",
+        [
+            # Sequences as FragPipe 25 (FragDIA) writes them in combined_precursor.tsv.
+            ("AAADTLQGPM(UniMod:35)QAAYR", "AAADTLQGPM[Oxidation]QAAYR/2"),
+            ("AAAGEFADDPC(UniMod:4)SSVK", "AAAGEFADDPC[Carbamidomethyl]SSVK/2"),
+            ("C(UniMod:4)AAAAAQAPR", "C[Carbamidomethyl]AAAAAQAPR/2"),
+            ("n(UniMod:1)AAAAAAGAGPEM(UniMod:35)VR", "[Acetyl]-AAAAAAGAGPEM[Oxidation]VR/2"),
+            # Earlier FragDIA builds wrote the N-terminal acetyl without the "n".
+            ("(UniMod:1)AAAAGGPC(UniMod:4)VR", "[Acetyl]-AAAAGGPC[Carbamidomethyl]VR/2"),
+            ("AAALEAM(UniMod:35)", "AAALEAM[Oxidation]/2"),
+            ("PEPTIDEK", "PEPTIDEK/2"),
+        ],
+    )
+    def test_unimod_tags_are_named(self, module_id, fragdia, precursor_ion):
+        assert _precursor_ions(module_id, [fragdia]) == [precursor_ion]
+
+    @pytest.mark.parametrize("module_id", DIA_ION_MODULES)
+    @pytest.mark.parametrize(
+        "fragdia,diann,precursor_ion",
+        [
+            (
+                "n(UniMod:1)AAAAGGPC(UniMod:4)VR",
+                "(UniMod:1)AAAAGGPC(UniMod:4)VR",
+                "[Acetyl]-AAAAGGPC[Carbamidomethyl]VR/2",
+            ),
+            ("AAAM(UniMod:35)ANNLQK", "AAAM(UniMod:35)ANNLQK", "AAAM[Oxidation]ANNLQK/2"),
+            # Modifications without a name in the TOMLs are kept as the tag, as for DIA-NN.
+            ("PEPS(UniMod:21)K", "PEPS(UniMod:21)K", "PEPS[(unimod:21)]K/2"),
+            ("Q(UniMod:28)TAPEK", "Q(UniMod:28)TAPEK", "Q[(unimod:28)]TAPEK/2"),
+            ("n(UniMod:28)QTAPEK", "(UniMod:28)QTAPEK", "[(unimod:28)]-QTAPEK/2"),
+        ],
+    )
+    def test_same_precursor_ion_as_diann(self, module_id, fragdia, diann, precursor_ion):
+        """A FragDIA precursor and the same DIA-NN precursor give the same precursor ion in a module."""
+        assert _precursor_ions(module_id, [fragdia]) == [precursor_ion]
+        assert _precursor_ions(module_id, [diann], input_format="DIA-NN", column="Sequence") == [precursor_ion]
 
     @pytest.mark.parametrize(
         "fragdia,ionquant,proforma",
@@ -195,59 +228,22 @@ class TestModificationConversion:
         ],
     )
     def test_same_proforma_as_ionquant_dda_path(self, fragdia, ionquant, proforma):
-        dia = pd.DataFrame({"Modified Sequence": [fragdia], "Charge": [2]})
-        dia["Modified Sequence"] = _normalize_fragdia_modified_sequences(dia["Modified Sequence"])
-        dda = pd.DataFrame({"Modified Sequence": [ionquant], "Charge": [2]})
-        dia = _parser("quant_lfq_DIA_ion_Astral").modification_parser.convert_to_proforma(dia, "ion")
-        dda = _parser("quant_lfq_DDA_ion_QExactive").modification_parser.convert_to_proforma(dda, "ion")
-        assert dia["proforma"].iloc[0] == dda["proforma"].iloc[0] == proforma
-
-    @pytest.mark.parametrize("module_id", DIA_ION_MODULES)
-    def test_every_dia_module_names_modifications_alike(self, module_id):
-        df = pd.DataFrame(
-            {"Modified Sequence": ["n[42.0106]AC[57.0215]M[15.9949]K", "PEPS[79.9663]K"], "Charge": [2, 3]}
-        )
-        df = _parser(module_id).modification_parser.convert_to_proforma(df, "ion")
-        assert df["precursor ion"].tolist() == ["[Acetyl]-AC[Carbamidomethyl]M[Oxidation]K/2", "PEPS[79.9663]K/3"]
-
-    @pytest.mark.parametrize("module_id", DIA_ION_MODULES)
-    def test_every_converted_mass_except_pyro_glu_has_a_name(self, module_id):
-        names = _parser(module_id).modification_parser.modifications_mapper
-        pyro_glu = {_FRAGDIA_UNIMOD_TO_IONQUANT_MASS["27"], _FRAGDIA_UNIMOD_TO_IONQUANT_MASS["28"]}
-        assert set(_FRAGDIA_UNIMOD_TO_IONQUANT_MASS.values()) - pyro_glu <= set(names)
-        # No key for IonQuant's pyro-Glu masses, as in the FragPipe DDA ion TOMLs.
-        assert not pyro_glu & set(names)
-
-    @pytest.mark.parametrize("module_id", DIA_ION_MODULES)
-    @pytest.mark.parametrize(
-        "fragdia,ionquant,proforma",
-        [
-            ("Q(UniMod:28)TAPEK", "Q[-17.0265]TAPEK", "Q[-17.0265]TAPEK/2"),
-            ("E(UniMod:27)TAPEK", "E[-18.0106]TAPEK", "E[-18.0106]TAPEK/2"),
-            ("n(UniMod:28)QTAPEK", "n[-17.0265]QTAPEK", "[-17.0265]-QTAPEK/2"),
-            ("n(UniMod:27)ETAPEK", "n[-18.0106]ETAPEK", "[-18.0106]-ETAPEK/2"),
-        ],
-    )
-    def test_pyro_glu_reads_like_fragpipe_dda(self, module_id, fragdia, ionquant, proforma):
-        """FragDIA pyro-Glu in a DIA module gives the precursor ion IonQuant pyro-Glu gives in DDA."""
-        dia = pd.DataFrame({"Modified Sequence": [fragdia], "Charge": [2]})
-        dia["Modified Sequence"] = _normalize_fragdia_modified_sequences(dia["Modified Sequence"])
-        dda = pd.DataFrame({"Modified Sequence": [ionquant], "Charge": [2]})
-        dia = _parser(module_id).modification_parser.convert_to_proforma(dia, "ion")
-        dda = _parser("quant_lfq_DDA_ion_QExactive").modification_parser.convert_to_proforma(dda, "ion")
-        assert dia["precursor ion"].tolist() + dda["precursor ion"].tolist() == [proforma] * 2
+        """Named modifications give the same ProForma in FragPipe DIA (FragDIA) and DDA (IonQuant) results."""
+        dia = _precursor_ions("quant_lfq_DIA_ion_Astral", [fragdia])
+        dda = _precursor_ions("quant_lfq_DDA_ion_QExactive", [ionquant])
+        assert dia == dda == [f"{proforma}/2"]
 
 
 class TestFragDIALoading:
-    def test_all_columns_and_missing_intensities_are_kept(self):
+    def test_loaded_as_written(self):
+        """Only Protein changes (Mapped Proteins appended); modifications and missing intensities stay as written."""
         raw = pd.read_csv(FRAGDIA_FIXTURE, sep="\t", low_memory=False)
         loaded = load_input_file(FRAGDIA_FIXTURE, "FragPipe")
-        assert list(loaded.columns) == list(raw.columns)
         assert "Global Precursor Q Value" in loaded.columns
+        assert raw["Modified Sequence"].str.contains("(UniMod:", regex=False).any()
         intensity_columns = [c for c in raw.columns if c.endswith(" Intensity")]
         assert raw[intensity_columns].isna().sum().sum() > 0
-        pd.testing.assert_frame_equal(loaded[intensity_columns], raw[intensity_columns])
-        assert not loaded["Modified Sequence"].str.contains(r"\(").any()
+        pd.testing.assert_frame_equal(loaded.drop(columns="Protein"), raw.drop(columns="Protein"))
         assert loaded["Protein"].tolist() == (raw["Protein"] + "," + raw["Mapped Proteins"].fillna("")).tolist()
 
     def test_unknown_unimod_reaches_the_precursor_ion(self, tmp_path):
@@ -260,12 +256,11 @@ class TestFragDIALoading:
         path = tmp_path / "combined_precursor.tsv"
         raw.to_csv(path, sep="\t", index=False)
 
-        with pytest.warns(UserWarning, match="UNIMOD:21") as caught:
-            loaded = load_input_file(str(path), "FragPipe")
-        standard, _ = _parser("quant_lfq_DIA_ion_Astral").convert_to_standard_format(loaded)
-        # The warning's example is found verbatim (case-sensitively) in the precursor ions.
-        assert "[unimod:21]" in str(caught[0].message)
-        phospho = [p for p in standard["precursor ion"].unique() if "[unimod:21]" in p]
+        standard, _ = _parser("quant_lfq_DIA_ion_Astral").convert_to_standard_format(
+            load_input_file(str(path), "FragPipe")
+        )
+        # Kept as the tag, as for DIA-NN results.
+        phospho = [p for p in standard["precursor ion"].unique() if "[(unimod:21)]" in p]
         assert len(phospho) == 1
         assert phospho[0].endswith(f"/{raw.at[row, 'Charge']}")
 
@@ -342,7 +337,8 @@ class TestEveryDIAModule:
         + [("quant_lfq_DDA_ion_QExactive", IONQUANT_DDA_FIXTURE)],
     )
     def test_pyro_glu_precursors_end_to_end(self, module_id, fixture, tmp_path):
-        """Pyro-Glu rows keep the delta mass from file to precursor ion, in FragDIA (DIA) and IonQuant (DDA) files."""
+        """Pyro-Glu reaches the precursor ion unnamed: as its UniMod tag in FragDIA (DIA) files, as for DIA-NN, and
+        as IonQuant's four-decimal delta mass in DDA files (the DDA FragPipe TOML keys have six decimals)."""
         raw = pd.read_csv(fixture, sep="\t", low_memory=False)
         source = raw[
             ~raw["Modified Sequence"].str.contains(r"[\[(]")
@@ -367,8 +363,9 @@ class TestEveryDIAModule:
         standard, _ = _parser(module_id).convert_to_standard_format(load_input_file(str(path), "FragPipe"))
         precursors = set(standard["precursor ion"])
         rest, charge = source["Peptide Sequence"][1:], source["Charge"]
-        assert f"[-17.0265]-Q{rest}/{charge}" in precursors
-        assert f"[-18.0106]-E{rest}/{charge}" in precursors
+        gln, glu = ("(unimod:28)", "(unimod:27)") if fragdia else ("-17.0265", "-18.0106")
+        assert f"[{gln}]-Q{rest}/{charge}" in precursors
+        assert f"[{glu}]-E{rest}/{charge}" in precursors
         assert not any("pyro" in precursor for precursor in precursors)
 
     @pytest.mark.parametrize("module_id", DIATRACER_MODULES)

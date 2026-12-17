@@ -165,12 +165,12 @@ have the `Global Precursor Q Value` column, which only FragDIA writes, so IonQua
 quant)". Rows whose `Is Decoy` is true (FragDIA writes decoys only with
 "Include decoys in reports" checked) or whose `Protein` starts with `rev_` are removed as decoys.
 
-FragDIA writes modifications as UniMod accessions (e.g. `C(UniMod:4)`); ProteoBench rewrites them
-into the delta masses IonQuant writes (`C[57.0215]`), so a peptidoform gets the same precursor ion
-as in the FragPipe results of the DDA ion modules. Acetyl, carbamidomethyl and oxidation are named
-in the precursor ions (`[Acetyl]-`, `C[Carbamidomethyl]`, `M[Oxidation]`). Pyro-Glu is not named:
-as in the DDA ion modules, its precursor ions carry the delta mass (`[-17.0265]-Q`,
-`[-18.0106]-E`). Any other UniMod accession is kept, written in lower case (e.g. `[unimod:21]`).
+FragDIA writes modifications as UniMod tags (e.g. `C(UniMod:4)`), as DIA-NN does, and a modification
+without a UniMod accession as its mass (e.g. `S[+100.0000]`). ProteoBench names the UniMod tags as in
+DIA-NN results, so a peptidoform gets the same precursor ion as in the DIA-NN results of this module.
+Acetyl, carbamidomethyl and oxidation are named in the precursor ions (`[Acetyl]-`, `C[Carbamidomethyl]`,
+`M[Oxidation]`). Any other modification keeps its UniMod tag, written in lower case (e.g.
+`[(unimod:28)]` for pyro-Glu), or its mass (e.g. `S[+100.0000]`).
 :::
 
 :::{dropdown} FragPipe (DIA-NN quant)

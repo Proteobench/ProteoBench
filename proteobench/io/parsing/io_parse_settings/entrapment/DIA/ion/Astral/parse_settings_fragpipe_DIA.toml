@@ -1,7 +1,8 @@
 # Reads FragDIA's combined_precursor.tsv from the dia-quant-output folder (FragPipe 25 and later).
-# The loader (_load_fragpipe) drops decoy rows and rewrites FragDIA's UniMod tags into IonQuant's
-# delta masses (C(UniMod:4) -> C[57.0215], M(UniMod:35) -> M[15.9949]), which [modifications_parser]
-# names. The global precursor q-value is the reported FDR this module tests.
+# The loader (_load_fragpipe) drops decoy rows. FragDIA writes modifications as UniMod tags, as DIA-NN does
+# (C(UniMod:4), M(UniMod:35), n(UniMod:1) for the N-terminus), or as a mass (S[+100.0000]) when a modification
+# has no UniMod accession. [modifications_parser] reads both, as in the FragPipe DIA quant TOMLs.
+# The global precursor q-value is the reported FDR this module tests.
 [mapper]
 "Modified Sequence" = "Sequence"
 "Peptide Sequence" = "Peptide"
@@ -10,15 +11,16 @@
 "Protein" = "Proteins" # The loader appends "Mapped Proteins" to "Protein"
 
 # Same names as the FragPipe DIA quant TOMLs. The entrapment mapping only holds methionine oxidation
-# and cysteine carbamidomethylation; any other modification (named here, or kept as a mass or
-# [UNIMOD:<id>] accession) is rejected with an EntrapmentError when the mapping is applied, as for DIA-NN.
+# and cysteine carbamidomethylation; any other modification (named here, or kept as an unnamed UniMod
+# tag such as [(unimod:21)] or a mass such as [+100.0000]) is rejected with an EntrapmentError when the
+# mapping is applied, as for DIA-NN.
 [modifications_parser]
 "parse_column" = "Sequence"
 "before_aa" = false
 "isalpha" = true
 "isupper" = true
-"pattern" = "(?<=\\[).+?(?=\\])"
-"modification_dict" = {"57.0215" = "Carbamidomethyl", "57.0216" = "Carbamidomethyl", "15.9949" = "Oxidation", "-17.026548" = "Gln->pyro-Glu", "-18.010565" = "Glu->pyro-Glu", "42.0106" = "Acetyl"}
+"pattern" = "\\(([^()]*)\\)|(?<=\\[)[^\\[\\]]+(?=\\])"
+"modification_dict" = {"(unimod:35)" = "Oxidation", "(unimod:1)" = "Acetyl", "(unimod:4)" = "Carbamidomethyl"}
 
 [general]
 "contaminant_flag" = "Cont_"

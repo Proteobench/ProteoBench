@@ -1,7 +1,8 @@
 # Reads FragDIA's combined_precursor.tsv from the dia-quant-output folder (FragPipe 25 and later).
 # IonQuant's combined_ion.tsv is not accepted: [mapper] requires "Global Precursor Q Value", which only FragDIA writes.
-# The loader (_load_fragpipe) drops decoy rows and rewrites FragDIA's UniMod tags into IonQuant's delta masses
-# (C(UniMod:4) -> C[57.0215], M(UniMod:35) -> M[15.9949]), which [modifications_parser] names.
+# The loader (_load_fragpipe) drops decoy rows. FragDIA writes modifications as UniMod tags, as DIA-NN does
+# (C(UniMod:4), M(UniMod:35), n(UniMod:1) for the N-terminus), or as a mass (S[+100.0000]) when a modification
+# has no UniMod accession. [modifications_parser] reads both, with the names of parse_settings_diann.toml.
 [mapper]
 "Peptide Sequence" = "Sequence"
 "Protein" = "Proteins" # For FragPipe outputs, we combine the values in "Proteins" and "Mapped Proteins"
@@ -33,8 +34,8 @@
 "before_aa" = false
 "isalpha" = true
 "isupper" = true
-"pattern"="(?<=\\[).+?(?=\\])"
-"modification_dict" = {"57.0215" = "Carbamidomethyl", "57.0216" = "Carbamidomethyl", "15.9949" = "Oxidation", "-17.026548" = "Gln->pyro-Glu", "-18.010565" = "Glu->pyro-Glu", "42.0106" = "Acetyl"}
+"pattern" = "\\(([^()]*)\\)|(?<=\\[)[^\\[\\]]+(?=\\])"
+"modification_dict" = {"(unimod:35)" = "Oxidation", "(unimod:1)" = "Acetyl", "(unimod:4)" = "Carbamidomethyl"}
 
 [general]
 "contaminant_flag" = "Cont_"

@@ -313,8 +313,8 @@ Example version file [here](https://github.com/Proteobench/ProteoBench/blob/main
 | fixed_mods               |      Parsed from **CommonParameters.ListOfModsFixed**, converted from MetaMorpheus's `"{mod} on {residue}"` format to ProForma-like notation (handles Pep/Prot N-/C-term qualifiers)       |
 | variable_mods            |      Parsed from **CommonParameters.ListOfModsVariable**, same conversion as fixed_mods       |
 | max_mods                 |      Parsed from **CommonParameters.DigestionParams.MaxModsForPeptide**       |
-| min_precursor_charge     |      Parsed from **CommonParameters.PrecursorDeconvolutionParameters.MinAssumedChargeState**       |
-| max_precursor_charge     |      Parsed from **CommonParameters.PrecursorDeconvolutionParameters.MaxAssumedChargeState**       |
+| min_precursor_charge     |      Not parsed if **CommonParameters.UseProvidedPrecursorInfo** is true (the MetaMorpheus default; the scan-header charge is then searched without a charge limit)<br>If false, parsed from **CommonParameters.PrecursorDeconvolutionParameters.MinAssumedChargeState**       |
+| max_precursor_charge     |      Not parsed if **CommonParameters.UseProvidedPrecursorInfo** is true (the MetaMorpheus default; the scan-header charge is then searched without a charge limit)<br>If false, parsed from **CommonParameters.PrecursorDeconvolutionParameters.MaxAssumedChargeState**       |
 | min_precursor_mz          |  Not parsed |
 | max_precursor_mz          |  Not parsed     |
 | min_fragment_mz          |   Not parsed    |

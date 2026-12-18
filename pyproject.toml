@@ -70,7 +70,7 @@ web = [
   "streamlit_extras",
   "streamlit-plotly-events",
   "streamlit-tour>=1.1.0",
-  "pmultiqc>=0.0.33",
+  "pmultiqc>=0.0.40",
 ]
 mcp = ["mcp>=2,<3"]
 

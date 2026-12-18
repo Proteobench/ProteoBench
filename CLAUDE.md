@@ -389,7 +389,7 @@ The `denovo` profile currently runs only `run_consistency` plus a `denovo_pendin
 "profile" = "quant_lfq"   # optional; usually inferred from the parser class
 ```
 
-`[reference_database]` is populated for all 9 quant modules (HYE modules share the HYE FASTA; low input uses HY; Plasma uses Distler-PYE). The de novo `module_settings.toml` declares `[validation] profile = "denovo"`. If `[reference_database]` is absent the FASTA check is skipped with an info message.
+`[reference_database]` is populated for all 11 quant module settings directories (all use the HYE FASTA, including Plasma, except `DIA/ion/lowinput`, which uses HY). The de novo `module_settings.toml` declares `[validation] profile = "denovo"`. If `[reference_database]` is absent the FASTA check is skipped with an info message.
 
 **Integration point.** Validation runs inside `submit_to_repository()` in `webinterface/pages/base_pages/tabs/tab6_submit_results.py`, after the "I really want to upload it" button press and before `create_pull_request()`. The standardized DataFrame is re-derived by rerunning the existing parser on the `input_df` already in session state (no duplicated tool-specific parsing logic). All findings (errors and warnings) are rendered in the UI and appended to the PR description via `ValidationReport.summary()`; none of them block the PR. The local Tab 2 upload path is unaffected.
 

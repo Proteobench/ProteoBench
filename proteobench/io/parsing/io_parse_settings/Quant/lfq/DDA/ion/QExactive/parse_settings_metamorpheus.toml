@@ -4,6 +4,7 @@
 "Full Sequence" = "Modified sequence"
 "Precursor Charge" = "Charge"
 "Peak intensity" = "Intensity"
+"Decoy Peptide" = "Reverse"
 
 [condition_mapper]
 "LFQ_Orbitrap_DDA_Condition_A_Sample_Alpha_01" = "A"

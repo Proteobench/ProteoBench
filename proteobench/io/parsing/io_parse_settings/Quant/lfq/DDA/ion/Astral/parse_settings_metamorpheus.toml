@@ -4,6 +4,7 @@
 "Full Sequence" = "Modified sequence"
 "Precursor Charge" = "Charge"
 "Peak intensity" = "Intensity"
+"Decoy Peptide" = "Reverse"
 
 [condition_mapper]
 "LFQ_Astral_DDA_15min_50ng_Condition_A_REP1" = "A"

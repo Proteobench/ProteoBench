@@ -523,7 +523,7 @@ Example sdrf [here](https://github.com/Proteobench/ProteoBench/blob/main/test/pa
 | ident_fdr_psm            |      Parsed from **psm_level_fdr_cutoff** from the json file       |
 | ident_fdr_peptide        |      Not parsed       |
 | ident_fdr_protein        |      Parsed from **protein_level_fdr_cutoff** from the json file      |
-| enable_match_between_runs|      Not parsed      |
+| enable_match_between_runs|      DDA only: True if **targeted_only** is false in the json file (unidentified features are matched to identified ones across runs); not parsed for DIA      |
 | precursor_mass_tolerance |      Parsed from **precursor_mass_tolerance** (+ **precursor_mass_tolerance_unit**) from the json file      |
 | fragment_mass_tolerance  |      Parsed from **fragment_mass_tolerance** (+ **fragment_mass_tolerance_unit**) from the json file      |
 | enzyme                   |      Parsed from **enzyme** from the json file       |

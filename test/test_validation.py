@@ -267,6 +267,14 @@ def test_enzyme_missed_cleavages_warning_only():
     assert any(i.code == "missed_cleavages_exceeded" and i.severity == Severity.WARNING for i in issues)
 
 
+def test_enzyme_ignores_letters_in_modification_names():
+    # The "r" in "Carbamidomethyl" must not count as an extra R cleavage site (#1195).
+    df = make_standard_df(Sequence=["PEPC[Carbamidomethyl]TIDEK", "ELVISLIVESR", "SAMPLEK", "VFM[Oxidation]DTHK"])
+    params = make_params(enzyme="Trypsin", allowed_miscleavages=0)
+    issues = check_enzyme(df, params, ModuleValidationConfig())
+    assert not any(i.code == "missed_cleavages_exceeded" for i in issues)
+
+
 def test_enzyme_chymotrypsin_is_supported():
     # Chymotrypsin is now a supported enzyme, so it is NOT skipped as unsupported.
     issues = check_enzyme(make_standard_df(), make_params(enzyme="Chymotrypsin"), ModuleValidationConfig())
@@ -370,6 +378,19 @@ def test_max_modifications_exceeded_warns():
     warnings = [i for i in issues if i.severity == Severity.WARNING]
     assert any(i.code == "max_modifications_exceeded" for i in warnings)
     assert any("3 mods" in str(e) for i in warnings for e in i.examples)
+
+
+def test_max_modifications_ignores_fixed_mods():
+    # Two fixed Carbamidomethyl + one variable Oxidation = 1 variable mod (#1195).
+    df = make_standard_df()
+    df["proforma"] = [
+        "PEPC[Carbamidomethyl]TIC[Carbamidomethyl]M[Oxidation]K",
+        "ELVISLIVESR",
+        "SAMPLERPEPK",
+        "VFRRDTHK",
+    ]
+    issues = check_max_modifications(df, make_params(max_mods=1), ModuleValidationConfig())
+    assert not any(i.code == "max_modifications_exceeded" for i in issues)
 
 
 def test_max_modifications_within_limit_passes():

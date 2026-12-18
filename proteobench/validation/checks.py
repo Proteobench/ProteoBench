@@ -481,7 +481,8 @@ def _count_missed_cleavages(sequence: str, residues: str, cleave_before_proline:
     Parameters
     ----------
     sequence : str
-        Peptide sequence (plain amino-acid letters).
+        Peptide sequence. Bracketed modification annotations (e.g.
+        ``C[Carbamidomethyl]``) are stripped before counting.
     residues : str
         Residues the enzyme cleaves C-terminal to (e.g. ``"KR"`` for trypsin).
     cleave_before_proline : bool
@@ -492,7 +493,8 @@ def _count_missed_cleavages(sequence: str, residues: str, cleave_before_proline:
     int
         Number of internal missed cleavages.
     """
-    seq = "".join(ch for ch in str(sequence) if ch.isalpha()).upper()
+    bare = _PROFORMA_MOD.sub("", str(sequence))
+    seq = "".join(ch for ch in bare if ch.isalpha()).upper()
     if len(seq) < 2:
         return 0
     residue_set = set(residues)
@@ -797,9 +799,10 @@ def check_max_modifications(
     Check that no peptide carries more modifications than allowed (warning only).
 
     Counts the bracketed modifications in each ``proforma`` string and warns
-    when more than ``max_mods`` are present. This is a heuristic: the count
-    includes any fixed modifications written into the sequence, so it is an
-    upper bound on the number of variable modifications.
+    when more than ``max_mods`` are present. Modifications whose name matches a
+    declared fixed modification are not counted. Mass-only or UniMod tokens
+    cannot be matched by name and are always counted, so the count is an upper
+    bound on the number of variable modifications.
 
     Parameters
     ----------
@@ -841,16 +844,28 @@ def check_max_modifications(
 
     proforma = df[config.proforma_column].dropna().astype(str)
     unique_proforma = pd.Series(proforma.unique())
-    mod_counts = unique_proforma.apply(lambda s: len(_PROFORMA_MOD.findall(s)))
+    fixed_mods = getattr(params, "fixed_mods", None)
+    fixed_text = "" if _is_missing(fixed_mods) else str(fixed_mods).replace(" ", "").lower()
+
+    def _is_fixed(token: str) -> bool:
+        name = token.replace(" ", "")
+        return bool(fixed_text) and len(name) >= 3 and name.isalpha() and name.lower() in fixed_text
+
+    def _count_variable_mods(seq: str) -> int:
+        return sum(1 for token in _PROFORMA_MOD.findall(seq) if not _is_fixed(token))
+
+    mod_counts = unique_proforma.apply(_count_variable_mods)
     offending = unique_proforma[mod_counts > max_mods]
 
     if len(offending) > 0:
-        examples = [f"{seq} ({len(_PROFORMA_MOD.findall(seq))} mods)" for seq in offending][:MAX_ROW_EXAMPLES]
+        examples = [f"{seq} ({count} mods)" for seq, count in zip(offending, mod_counts[mod_counts > max_mods])][
+            :MAX_ROW_EXAMPLES
+        ]
         report.add_warning(
             "max_modifications_exceeded",
             f"{len(offending)} unique peptidoform(s) carry more than the allowed {max_mods} "
-            "modification(s). The count includes any fixed modifications present in the sequence, "
-            "so it is an upper bound; review before submitting.",
+            "modification(s). Declared fixed modifications are not counted, but modifications given "
+            "only as a mass or UniMod accession are, so this is an upper bound; review before submitting.",
             check,
             field="max_mods",
             observed=f"{len(offending)} peptidoforms with > {max_mods} modifications",

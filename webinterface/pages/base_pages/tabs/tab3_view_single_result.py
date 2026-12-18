@@ -80,7 +80,7 @@ def generate_indepth_plots(
             st.error(":x: Please submit a result file or select a public run for display", icon="🚨")
             return None
         elif public_id == "Uploaded dataset":
-            st.error(":x: Please submit a result file in the Submit New Data Tab", icon="🚨")
+            st.error(":x: Please upload a result file in the 'Upload New Results (Private)' tab", icon="🚨")
             return None
 
     # Load performance data

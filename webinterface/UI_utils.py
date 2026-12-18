@@ -25,26 +25,19 @@ def svg_data_uri(path: str) -> str:
 
 def get_n_modules():
     """
-    Get the number of modules in ProteoBench.
+    Get the number of active (non-archived) modules in ProteoBench.
 
     Returns
     -------
     int
-        The number of modules.
+        The number of modules that are not archived (debug pages excluded).
     """
-    # The number of modules is defined by the number of .py files in the pages directory that are not __init__.py
-
-    pages_dir = Path(__file__).parent / "pages"
-    # Could be done more nicely by reading the module registry, but "Active" only contains those not in alpha or archived
-    # If this is desired, we can change the logic to read the module registry and count only those with release_stage == "active"
-    n_modules = len(
-        [
-            f
-            for f in pages_dir.glob("*.py")
-            if not f.name == "__init__.py" and not f.name.startswith("base") and not f.name.startswith("0")
-        ]
+    return sum(
+        module.release_stage != "archived"
+        for category, modules in get_all_modules().items()
+        if category != "Debug"
+        for module in modules
     )
-    return n_modules
 
 
 def get_n_submitted_points(url: str = "https://proteobench.cubimed.rub.de/datasets/"):

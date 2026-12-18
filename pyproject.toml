@@ -2,7 +2,7 @@
 authors = [
   { name = "Robbin Bouwmeester", email = "robbin.bouwmeester@ugent.be" },
   { name = "Henry Webel", email = "heweb@dtu.dk" },
-  { name = 'Witold Wolski', email = 'witold.wolski@fgcz.uzh.ch' }
+  { name = 'Witold Wolski', email = 'witold.wolski@fgcz.uzh.ch' },
 ] # TODO: Add others
 description = "ProteoBench compares the outputs of mass spectrometry-based proteomics data analysis pipelines"
 classifiers = [
@@ -35,6 +35,7 @@ dependencies = [
   "psm-utils",
   "requests",
   "beautifulsoup4",
+  "pandera",
 ]
 license = { file = "LICENSE" }
 name = "proteobench"
@@ -99,14 +100,12 @@ max-line-length = 120
 
 [tool.numpydoc_validation]
 checks = [
-    "all",   # report on all checks, except the below
-    "EX01",
-    "SA01",
-    "ES01",
-    "RT03",
-    "SS06",
+  "all",  # report on all checks, except the below
+  "EX01",
+  "SA01",
+  "ES01",
+  "RT03",
+  "SS06",
 ]
 
-exclude = [
-'^test/.*',
-]
+exclude = ['^test/.*']

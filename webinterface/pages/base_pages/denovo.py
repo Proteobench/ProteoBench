@@ -1126,7 +1126,8 @@ class DeNovoUIObjects(BaseUIModule):
 
         st.title("Public submission")
         st.markdown(
-            "If you want to make this point — and the associated data — publicly available, please go to “Public Submission"
+            "If you want to make this point — and the associated data — publicly available, "
+            "please go to the “Submit New Results” tab."
         )
 
     def display_workflow_comparison(self) -> None:

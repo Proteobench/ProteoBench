@@ -107,7 +107,7 @@ processing, the relevant module page says so explicitly.
 
 We advise against applying any form of post-processing to the workflow output that you want to
  submit to ProteoBench. If you do perform post-processing, you should indicate it when you
-  upload your workflow parameters in the Public Submission tab. A check box and a free-text
+  upload your workflow parameters in the "Submit New Results" tab. A check box and a free-text
    field are present to this effect.
 
 ## How do I interpret differences between benchmark runs?

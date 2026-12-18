@@ -262,7 +262,8 @@ class ParseSettingsQuant:
         pd.DataFrame
             DataFrame with decoy proteins removed.
         """
-        if "Reverse" in self.mapper:
+        # The mapper renames tool columns to "Reverse", so check the mapped (target) names.
+        if "Reverse" in self.mapper.values():
             df_filtered = df[df["Reverse"] != self.decoy_flag].copy()
         else:
             df_filtered = df.copy()

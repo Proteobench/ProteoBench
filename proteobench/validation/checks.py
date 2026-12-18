@@ -394,11 +394,7 @@ def check_peptide_length(
     """
     Validate that peptide lengths fall within the parsed peptide-length range.
 
-    Length is computed from the ``proforma`` column (the modification-normalized
-    sequence produced during standard-format conversion) with all bracketed
-    modification annotations stripped first, so tool-specific modification
-    notation embedded in the sequence (e.g. ``M[Oxidation]`` or UniMod
-    accessions) is never counted as extra amino acids.
+    Length is counted on ``proforma`` with ``[...]`` modifications removed.
 
     Parameters
     ----------
@@ -443,8 +439,7 @@ def check_peptide_length(
         return report.issues
 
     proforma = df[config.proforma_column].astype(str)
-    bare_sequences = proforma.str.replace(_PROFORMA_MOD, "", regex=True)
-    lengths = bare_sequences.str.count(r"[A-Za-z]")
+    lengths = proforma.str.replace(_PROFORMA_MOD, "", regex=True).str.count(r"[A-Za-z]")
 
     mask = pd.Series(False, index=df.index)
     if min_len is not None:
@@ -493,8 +488,7 @@ def _count_missed_cleavages(sequence: str, residues: str, cleave_before_proline:
     int
         Number of internal missed cleavages.
     """
-    bare = _PROFORMA_MOD.sub("", str(sequence))
-    seq = "".join(ch for ch in bare if ch.isalpha()).upper()
+    seq = "".join(ch for ch in _PROFORMA_MOD.sub("", str(sequence)) if ch.isalpha()).upper()
     if len(seq) < 2:
         return 0
     residue_set = set(residues)
@@ -849,18 +843,14 @@ def check_max_modifications(
 
     def _is_fixed(token: str) -> bool:
         name = token.replace(" ", "")
-        return bool(fixed_text) and len(name) >= 3 and name.isalpha() and name.lower() in fixed_text
+        return len(name) >= 3 and name.isalpha() and name.lower() in fixed_text
 
-    def _count_variable_mods(seq: str) -> int:
-        return sum(1 for token in _PROFORMA_MOD.findall(seq) if not _is_fixed(token))
-
-    mod_counts = unique_proforma.apply(_count_variable_mods)
-    offending = unique_proforma[mod_counts > max_mods]
+    mod_counts = unique_proforma.apply(lambda s: sum(not _is_fixed(t) for t in _PROFORMA_MOD.findall(s)))
+    too_many = mod_counts > max_mods
+    offending = unique_proforma[too_many]
 
     if len(offending) > 0:
-        examples = [f"{seq} ({count} mods)" for seq, count in zip(offending, mod_counts[mod_counts > max_mods])][
-            :MAX_ROW_EXAMPLES
-        ]
+        examples = [f"{s} ({c} mods)" for s, c in zip(offending, mod_counts[too_many])][:MAX_ROW_EXAMPLES]
         report.add_warning(
             "max_modifications_exceeded",
             f"{len(offending)} unique peptidoform(s) carry more than the allowed {max_mods} "

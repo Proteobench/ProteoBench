@@ -15,6 +15,10 @@ from proteobench.io.params import ProteoBenchParameters
 
 PARAMS_JSON = Path(__file__).resolve().parent / "json" / "denovo" / "denovo_DDA_HCD.json"
 
+# An ensemble run lists its checkpoints in the base model's place, joined by this, the first
+# model first. Refinement stages still follow after "; ".
+ENSEMBLE_SEPARATOR = " + "
+
 
 def _load_yaml(file_path: Any) -> dict[str, Any]:
     if hasattr(file_path, "read"):
@@ -46,6 +50,31 @@ def _get_first(config: dict[str, Any], *keys: str) -> Any:
 def _set_if_present(params: ProteoBenchParameters, attr: str, value: Any) -> None:
     if value is not None:
         setattr(params, attr, value)
+
+
+def _ensemble_members(config: dict[str, Any]) -> list[str]:
+    """
+    Read the further checkpoints that predict together with ``instanovo_model``.
+
+    From v1.3.0, ``ensemble_models`` lists them. Each one decodes every spectrum and the answer
+    most of them give wins. An empty list, or no key, means ``instanovo_model`` predicted alone.
+
+    Parameters
+    ----------
+    config : dict[str, Any]
+        The InstaNovo inference config.
+
+    Returns
+    -------
+    list[str]
+        The further checkpoints, in config order, empty for a single model.
+    """
+    members = config.get("ensemble_models")
+    if members is None:
+        return []
+    if isinstance(members, str):
+        members = [members]
+    return [str(member).strip() for member in members if member is not None and str(member).strip()]
 
 
 def _extract_precursor_mass_tolerance(config: dict[str, Any]) -> Any:
@@ -89,6 +118,9 @@ def extract_params(file_path: str) -> ProteoBenchParameters:
     params.software_version = str(_get_first(file, "software_version", "instanovo_version") or "1.2.2")
 
     instanovo_model = _get_first(file, "instanovo_model", "model_path", "model")
+    ensemble = _ensemble_members(file)
+    if instanovo_model and ensemble:
+        instanovo_model = ENSEMBLE_SEPARATOR.join([str(instanovo_model), *ensemble])
     instanovo_plus_model = _get_first(file, "instanovo_plus_model")
     if instanovo_model and instanovo_plus_model and file.get("refine", file.get("with_refinement", False)):
         params.checkpoint = f"{instanovo_model}; {instanovo_plus_model}"

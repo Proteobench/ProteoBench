@@ -12,6 +12,7 @@ import streamlit_utils
 from pages.pages_variables.DeNovo.DDA_HCD_variables import VariablesDDADeNovo
 
 from pages.utils.submission_source import get_submission_source, is_official_server
+from pages.base_pages.utils.next_submission import render_module_suggestions
 
 from proteobench.exceptions import DatasetAlreadyExistsOnServerError
 from proteobench.io.params import ProteoBenchParameters
@@ -121,6 +122,7 @@ class DeNovoUIObjects(BaseUIModule):
     def display_all_data_results_main(self):
         """Display the results for all data in Tab 1."""
         st.title("Results (All Data)")
+        render_module_suggestions(self.variables, self.ionmodule, key="tab1")
 
         # Initialize selectbox
         tab1.initialize_main_selectbox(
@@ -564,6 +566,10 @@ class DeNovoUIObjects(BaseUIModule):
 
     def display_submission_form(self) -> None:
         """Create the main submission form for the Streamlit UI in Tab 2."""
+        from pages.base_pages.utils.auth import render_upload_tab_signin_reminder
+
+        render_upload_tab_signin_reminder()
+
         # Display software selector and AlphaDIA info outside the form so it updates immediately
         tab2_quant.show_software_selector_and_alphadia_info(
             variables=self.variables,
@@ -1256,6 +1262,9 @@ class DeNovoUIObjects(BaseUIModule):
         # Always show parameter fields, comments, and confirmation checkbox.
         tab5_quant.generate_additional_parameters_fields_submission(
             variables=self.variables,
+            user_input=self.user_input,
+        )
+        tab5_quant.generate_submitter_identity(
             user_input=self.user_input,
         )
         tab5_quant.generate_comments_section(

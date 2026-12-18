@@ -6,40 +6,12 @@ from typing import Any, Iterable, List, Mapping, Optional, Tuple
 
 import pandas as pd
 
+from proteobench.plotting.plot_constants import DENOVO_SOFTWARE_COLORS, DENOVO_SOFTWARE_MARKERS
 from proteobench.plotting.plot_generator_denovo.ranking import datapoint_score, rank_within_tools
 
 
-SOFTWARE_COLORS = {
-    "AdaNovo": "#88CCEE",
-    "Casanovo": "#CC6677",
-    "DeepNovo": "#DDCC77",
-    "PepNet": "#117733",
-    "Pi-HelixNovo": "#332288",
-    "Pi-PrimeNovo": "#AA4499",
-    "PEAKS": "#661100",
-    "SMSNet": "#44AA99",
-    "InstaNovo": "#999933",
-    "ContraNovo": "#882255",
-    "PointNovo": "#E07030",
-    "NovoB": "#4477AA",
-    "Custom": "#000000",
-}
-
-SOFTWARE_MARKERS = {
-    "AdaNovo": "circle",
-    "Casanovo": "square",
-    "DeepNovo": "diamond",
-    "PepNet": "cross",
-    "Pi-HelixNovo": "x",
-    "Pi-PrimeNovo": "triangle-up",
-    "PEAKS": "star-diamond",
-    "SMSNet": "triangle-down",
-    "InstaNovo": "pentagon",
-    "ContraNovo": "hexagon",
-    "PointNovo": "triangle-left",
-    "NovoB": "triangle-right",
-    "Custom": "circle-open",
-}
+SOFTWARE_COLORS = DENOVO_SOFTWARE_COLORS
+SOFTWARE_MARKERS = DENOVO_SOFTWARE_MARKERS
 
 #: Bounds for the lightness of a shaded family, so that no member of a tool's colour family
 #: washes out against the background or darkens into black.

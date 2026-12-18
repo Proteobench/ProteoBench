@@ -773,7 +773,7 @@ class EntrapmentPlotGenerator(PlotGeneratorBase):
             "AlphaPept": "square",
             "ProlineStudio": "diamond",
             "MSAngel": "cross",
-            "FragPipe": "x",
+            "FragPipe": "bowtie",
             "i2MassChroQ": "triangle-up",
             "Sage": "triangle-down",
             "WOMBAT": "pentagon",

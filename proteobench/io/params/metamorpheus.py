@@ -278,12 +278,19 @@ def extract_params(
     params.min_peptide_length = settings["CommonParameters"]["DigestionParams"]["MinPeptideLength"]
     params.max_peptide_length = settings["CommonParameters"]["DigestionParams"]["MaxPeptideLength"]
     params.max_mods = settings["CommonParameters"]["DigestionParams"]["MaxModsForPeptide"]
-    params.min_precursor_charge = settings["CommonParameters"]["PrecursorDeconvolutionParameters"][
-        "MinAssumedChargeState"
-    ]
-    params.max_precursor_charge = settings["CommonParameters"]["PrecursorDeconvolutionParameters"][
-        "MaxAssumedChargeState"
-    ]
+    # With UseProvidedPrecursorInfo (MetaMorpheus default: true), the charge from the scan header
+    # is searched as well, and it is not limited by the deconvolution charge range in either
+    # direction. The searched charge range is then unbounded, so report it as not parsed.
+    if settings["CommonParameters"].get("UseProvidedPrecursorInfo", True):
+        params.min_precursor_charge = None
+        params.max_precursor_charge = None
+    else:
+        params.min_precursor_charge = settings["CommonParameters"]["PrecursorDeconvolutionParameters"][
+            "MinAssumedChargeState"
+        ]
+        params.max_precursor_charge = settings["CommonParameters"]["PrecursorDeconvolutionParameters"][
+            "MaxAssumedChargeState"
+        ]
     params.enable_match_between_runs = bool(settings["SearchParameters"]["MatchBetweenRuns"])
     params.quantification_method = "FlashLFQ"
     params.protein_inference = "Parsimony" if settings["SearchParameters"]["DoParsimony"] == True else None

@@ -140,5 +140,15 @@ def extract_params(file_path: str) -> ProteoBenchParameters:
     elif file.get("decoding") == "beam":
         params.decoding_strategy = "beam search"
 
+    # InstaNovo+ refining the transformer's predictions is a step applied after decoding, so it
+    # counts as postprocessing. InstaNovo+ run on its own is the decoder itself, not a step on
+    # top of another one, so a diffusion-only run reports no postprocessing even though its
+    # config may carry the refinement keys at their defaults.
+    refined = bool(instanovo_model) and bool(file.get("refine", file.get("with_refinement", False)))
+    params.postprocessing_performed = refined and not diffusion_only
+    if params.postprocessing_performed:
+        refiner = f"InstaNovo+ ({instanovo_plus_model})" if instanovo_plus_model else "InstaNovo+"
+        params.postprocessing_description = f"{refiner} refinement of the InstaNovo transformer predictions"
+
     params.fill_none()
     return params

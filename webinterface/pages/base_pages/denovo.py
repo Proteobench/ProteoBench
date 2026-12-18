@@ -228,9 +228,7 @@ class DeNovoUIObjects(BaseUIModule):
             "allow_il": allow_il,
             "allow_deamidation": allow_deamidation,
             "colorblind_mode": colorblind_mode,
-            "alpha_warning": getattr(self.variables, "alpha_warning", False),
-            "beta_warning": getattr(self.variables, "beta_warning", False),
-            "archived_warning": getattr(self.variables, "archived_warning", False),
+            "annotation": self._release_stage_annotation(),
         }
 
         # How datapoints are named and emphasised, shared by both figures and the table below so
@@ -421,6 +419,23 @@ class DeNovoUIObjects(BaseUIModule):
             st.session_state[key] = {str(point_id) for point_id in filtered_data["id"]}
         return {"selected_ids": tuple(st.session_state[key]), "explicit_selection": True}
 
+    def _release_stage_annotation(self) -> str:
+        """
+        Return the plot watermark for the module's release stage, as the quant modules do.
+
+        Returns
+        -------
+        str
+            "-Archived-", "-Beta-" or "-Alpha-" following the module's warning flags, else "".
+        """
+        if getattr(self.variables, "archived_warning", False):
+            return "-Archived-"
+        if getattr(self.variables, "beta_warning", False):
+            return "-Beta-"
+        if getattr(self.variables, "alpha_warning", False):
+            return "-Alpha-"
+        return ""
+
     def _render_denovo_scatter(
         self,
         filtered_data: pd.DataFrame,
@@ -554,6 +569,7 @@ class DeNovoUIObjects(BaseUIModule):
                 evaluation_type=evaluation_type,
                 allow_il=allow_il,
                 allow_deamidation=allow_deamidation,
+                annotation=self._release_stage_annotation(),
                 **curve_options,
                 **(selection or {}),
             )
@@ -1079,6 +1095,7 @@ class DeNovoUIObjects(BaseUIModule):
             "allow_il": allow_il,
             "allow_deamidation": allow_deamidation,
             "colorblind_mode": colorblind_mode,
+            "annotation": self._release_stage_annotation(),
         }
 
         # Same labelling and emphasis controls as the public-results tab, with their own state so

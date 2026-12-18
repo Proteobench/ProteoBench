@@ -480,6 +480,8 @@ class DeNovoPlotGenerator(PlotGeneratorBase):
             - mapping: Dict[str, int] - size mapping for old/new datapoints
             - highlight_color: str - color for highlighted datapoints
             - label: str - label field to display
+            - annotation: str (default "") - watermark text for the module's release stage
+              (e.g. "-Alpha-"); nothing is drawn when empty
 
         Returns
         -------
@@ -799,15 +801,17 @@ class DeNovoPlotGenerator(PlotGeneratorBase):
         fig.update_xaxes(showgrid=True, gridcolor="lightgray", gridwidth=1)
         fig.update_yaxes(showgrid=True, gridcolor="lightgray", gridwidth=1)
 
-        fig.add_annotation(
-            x=0.5,
-            y=0.5,
-            xref="paper",
-            yref="paper",
-            text="-Alpha-",
-            font=dict(size=50, color="rgba(0,0,0,0.1)"),
-            showarrow=False,
-        )
+        annotation = kwargs.get("annotation", "")
+        if annotation:
+            fig.add_annotation(
+                x=0.5,
+                y=0.5,
+                xref="paper",
+                yref="paper",
+                text=annotation,
+                font=dict(size=50, color="rgba(0,0,0,0.1)"),
+                showarrow=False,
+            )
 
         fig.update_layout(clickmode="event+select")
 
@@ -835,6 +839,8 @@ class DeNovoPlotGenerator(PlotGeneratorBase):
             - selected_ids: Iterable[str] - ProteoBench IDs coloured regardless of rank
             - explicit_selection: bool - colour exactly selected_ids and nothing else
             - highlight_tool: str - tool to emphasise, dimming the others
+            - annotation: str (default "") - watermark text for the module's release stage
+              (e.g. "-Alpha-"), drawn over each curve; nothing is drawn when empty
 
         Returns
         -------
@@ -971,6 +977,19 @@ class DeNovoPlotGenerator(PlotGeneratorBase):
         for col_idx in (1, 2):
             fig.update_xaxes(title_text="Coverage", range=PR_CURVE_AXIS_RANGE, row=1, col=col_idx)
             fig.update_yaxes(title_text="Precision", range=PR_CURVE_AXIS_RANGE, row=1, col=col_idx)
+
+        annotation = kwargs.get("annotation", "")
+        if annotation:
+            for axis in ("x", "x2"):
+                fig.add_annotation(
+                    x=0.5,
+                    y=0.5,
+                    xref=f"{axis} domain",
+                    yref=f"{axis.replace('x', 'y')} domain",
+                    text=annotation,
+                    font=dict(size=50, color="rgba(0,0,0,0.1)"),
+                    showarrow=False,
+                )
 
         fig.update_layout(width=900, height=480)
         return fig

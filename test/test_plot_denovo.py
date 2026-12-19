@@ -704,6 +704,19 @@ class TestPlotMainMetric:
         arrows = [a for a in fig.layout.annotations if getattr(a, "showarrow", False)]
         assert [a.text for a in arrows] == ["n_beams: 10"]
 
+    def test_release_stage_watermark_follows_the_annotation_argument(self):
+        def texts(fig):
+            return [a.text for a in fig.layout.annotations]
+
+        assert "-Alpha-" not in texts(DeNovoPlotGenerator().plot_main_metric(REPEATED_TOOL))
+        assert "-Beta-" in texts(DeNovoPlotGenerator().plot_main_metric(REPEATED_TOOL, annotation="-Beta-"))
+
+    def test_release_stage_watermark_sits_on_both_precision_coverage_curves(self):
+        plot = DeNovoPlotGenerator().plot_precision_coverage_curves
+        assert not [a for a in plot(REPEATED_TOOL).layout.annotations if a.text == "-Alpha-"]
+        marks = [a for a in plot(REPEATED_TOOL, annotation="-Alpha-").layout.annotations if a.text == "-Alpha-"]
+        assert sorted(a.xref for a in marks) == ["x domain", "x2 domain"]
+
     def test_an_empty_frame_returns_a_figure_rather_than_raising(self):
         # Boolean-indexing an empty frame drops its columns, which used to raise KeyError here.
         fig = DeNovoPlotGenerator().plot_main_metric(REPEATED_TOOL.iloc[0:0])

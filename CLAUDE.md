@@ -368,10 +368,10 @@ An unregistered profile name produces a single `unknown_validation_profile` warn
 |-------|------------------|-------|
 | `protein_ids` (vs FASTA) | ERROR | Skips decoys and contaminants; splits groups; case-insensitive |
 | `charge_range` | ERROR | Uses `min_precursor_charge` / `max_precursor_charge` from params |
-| `peptide_length` | ERROR | Uses `min_peptide_length` / `max_peptide_length`; counts alpha chars |
+| `peptide_length` | ERROR | Uses `min_peptide_length` / `max_peptide_length`; counts residues in `proforma` after stripping `[...]` mods |
 | `enzyme` (missed cleavages) | WARNING | Supports trypsin, trypsin/P, Lys-C, Arg-C, Glu-C, chymotrypsin via `_ENZYME_CLEAVAGE_RULES`; N-terminal cleavers (Asp-N/Lys-N) and unknown enzymes skipped as info; heuristic, ignores ragged termini |
 | `modifications` (names) | WARNING | Human-readable names in `proforma` vs declared mods; mass/UniMod tokens skipped |
-| `max_modifications` | WARNING | Counts bracketed mods per peptidoform vs `max_mods`; upper bound (includes fixed mods written into the sequence) |
+| `max_modifications` | WARNING | Counts bracketed mods per peptidoform vs `max_mods`, skipping names matching declared fixed mods; upper bound (mass/UniMod tokens always counted) |
 | `mass_tolerances` | WARNING | Sanity check of `precursor_mass_tolerance`/`fragment_mass_tolerance` (parseable, positive, plausible ppm/Da); no per-result comparison exists |
 | `fdr_psm` | WARNING | `ident_fdr_psm` within `[0,1]` and ≤ `config.recommended_max_fdr_psm` (default 0.01) |
 | `run_consistency` (software identity) | ERROR | `params.software_name` vs `input_format` |

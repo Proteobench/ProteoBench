@@ -15,6 +15,7 @@ from pages.utils.submission_source import get_submission_source, is_official_ser
 
 from proteobench.exceptions import DatasetAlreadyExistsOnServerError
 from proteobench.io.params import ProteoBenchParameters
+from proteobench.datapoint.denovo_datapoint import summarize_prediction_status
 from proteobench.io.parsing.parse_settings import ParseSettingsBuilder
 from proteobench.modules.denovo.denovo_DDA_HCD import DDAHCDDeNovoModule as IonModule
 from proteobench.utils.server_io import dataset_folder_exists
@@ -227,9 +228,7 @@ class DeNovoUIObjects(BaseUIModule):
             "allow_il": allow_il,
             "allow_deamidation": allow_deamidation,
             "colorblind_mode": colorblind_mode,
-            "alpha_warning": getattr(self.variables, "alpha_warning", False),
-            "beta_warning": getattr(self.variables, "beta_warning", False),
-            "archived_warning": getattr(self.variables, "archived_warning", False),
+            "annotation": self._release_stage_annotation(),
         }
 
         # How datapoints are named and emphasised, shared by both figures and the table below so
@@ -420,6 +419,23 @@ class DeNovoUIObjects(BaseUIModule):
             st.session_state[key] = {str(point_id) for point_id in filtered_data["id"]}
         return {"selected_ids": tuple(st.session_state[key]), "explicit_selection": True}
 
+    def _release_stage_annotation(self) -> str:
+        """
+        Return the plot watermark for the module's release stage, as the quant modules do.
+
+        Returns
+        -------
+        str
+            "-Archived-", "-Beta-" or "-Alpha-" following the module's warning flags, else "".
+        """
+        if getattr(self.variables, "archived_warning", False):
+            return "-Archived-"
+        if getattr(self.variables, "beta_warning", False):
+            return "-Beta-"
+        if getattr(self.variables, "alpha_warning", False):
+            return "-Alpha-"
+        return ""
+
     def _render_denovo_scatter(
         self,
         filtered_data: pd.DataFrame,
@@ -553,6 +569,7 @@ class DeNovoUIObjects(BaseUIModule):
                 evaluation_type=evaluation_type,
                 allow_il=allow_il,
                 allow_deamidation=allow_deamidation,
+                annotation=self._release_stage_annotation(),
                 **curve_options,
                 **(selection or {}),
             )
@@ -612,6 +629,30 @@ class DeNovoUIObjects(BaseUIModule):
                 ionmodule=self.ionmodule,
                 user_input=self.user_input,
             )
+            if self.first_point_plotted:
+                self._warn_unscored_predictions()
+
+    def _warn_unscored_predictions(self) -> None:
+        """Tell the submitter how many of their predictions could not be scored, and why."""
+        intermediate = st.session_state.get(self.variables.result_perf)
+        if intermediate is None or "prediction_status" not in intermediate.columns:
+            return
+        summary = summarize_prediction_status(intermediate)
+        if not (summary["n_unparseable"] or summary["n_unscorable"]):
+            return
+        lines = []
+        if summary["n_unparseable"]:
+            examples = ", ".join(f"`{text}`" for text in summary["unparseable_examples"])
+            lines.append(f"{summary['n_unparseable']:,} predictions could not be parsed as ProForma (e.g. {examples}).")
+        if summary["n_unscorable"]:
+            lines.append(
+                f"{summary['n_unscorable']:,} predictions have per-residue scores that do not line up with "
+                "their residues."
+            )
+        st.warning(
+            " ".join(lines) + " These spectra are scored as if no prediction had been made: they are left out "
+            "of precision and lower coverage. Fix the output and upload it again to have them scored."
+        )
 
     # Almost entirely unique to denovo module
     #: The in-depth views, as (key, menu label, sub-selection kind).
@@ -1054,6 +1095,7 @@ class DeNovoUIObjects(BaseUIModule):
             "allow_il": allow_il,
             "allow_deamidation": allow_deamidation,
             "colorblind_mode": colorblind_mode,
+            "annotation": self._release_stage_annotation(),
         }
 
         # Same labelling and emphasis controls as the public-results tab, with their own state so
@@ -1101,7 +1143,8 @@ class DeNovoUIObjects(BaseUIModule):
 
         st.title("Public submission")
         st.markdown(
-            "If you want to make this point — and the associated data — publicly available, please go to “Public Submission"
+            "If you want to make this point — and the associated data — publicly available, "
+            "please go to the “Submit New Results” tab."
         )
 
     def display_workflow_comparison(self) -> None:
@@ -1252,6 +1295,9 @@ class DeNovoUIObjects(BaseUIModule):
         # the parameter file re-application above, which does a full dict replacement and
         # would otherwise overwrite this value.
         st.session_state[self.variables.params_file_dict]["software_name"] = self.user_input["input_format"]
+        # The read-only widget keeps its seeded value (empty for tools without a parameter
+        # reader), which would otherwise submit software_name "" and show up in the PR diff.
+        st.session_state[self.variables.prefix_params + "software_name"] = self.user_input["input_format"]
 
         # Always show parameter fields, comments, and confirmation checkbox.
         tab5_quant.generate_additional_parameters_fields_submission(

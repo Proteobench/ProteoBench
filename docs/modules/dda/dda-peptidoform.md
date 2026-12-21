@@ -78,6 +78,9 @@ the peptidoforms (`[Gln->pyro-Glu]-Q`, `[Glu->pyro-Glu]-E`), as are acetyl, carb
 oxidation.
 :::
 
+For WOMBAT, rows where FlashLFQ joined several peptides with `|` (for example `PEPAK|PEPBK`) are
+removed before scoring, because they do not correspond to one peptidoform.
+
 ## Parameters tracked for public submission
 
 Upload your parameter file alongside your results. See

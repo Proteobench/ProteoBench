@@ -366,6 +366,10 @@ def _load_wombat(input_csv: str) -> pd.DataFrame:
         The loaded dataframe.
     """
     input_data_frame = pd.read_csv(input_csv, low_memory=False, sep=",")
+    # FlashLFQ writes a peak shared by several peptides as "PEP1|PEP2"; it is not one peptidoform (#1164).
+    input_data_frame = input_data_frame[
+        ~input_data_frame["modified_peptide"].astype(str).str.contains("|", regex=False)
+    ].copy()
     mapper_path = os.path.join(os.path.dirname(__file__), "io_parse_settings/mapper.csv")
     mapper_df = pd.read_csv(mapper_path).set_index("gene_name")
     mapper = mapper_df["description"].to_dict()

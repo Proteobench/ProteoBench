@@ -7,12 +7,11 @@ Decide first which one you are doing:
 
 **A module like an existing one** (for example a new LFQ dataset, instrument or
 acquisition mode, or another de novo dataset). The data, scoring, metrics and plots
-stay the same; only the dataset and its settings change. This is mostly
+can stay the same; only the dataset and its settings change. This is mostly
 configuration: a thin module class, TOML files, registry entries and a web page.
 Follow :ref:`checklist-existing-kind`.
 
-**A new kind of module** (for example the entrapment module, which measures FDR
-control instead of quantification). The intermediate data, metrics or plots are new,
+**A new kind of module**. The intermediate data, metrics or plots are new,
 so you write your own parser settings, score, datapoint, plot generator and
 web-interface classes, then do everything from the first path as well.
 Follow :ref:`checklist-new-kind`.

@@ -10,22 +10,24 @@ from typing import List, Optional
 import pandas as pd
 import yaml
 
-from proteobench.io.params import ProteoBenchParameters
+from proteobench.io.params import ProteoBenchParameters, load_modification_dict, lookup_modification_name
 
-MODIFICATION_MAPPING = {
-    "Carbamidomethylation (+57.02)": "C[Carbamidomethyl]",
-    "Oxidation (M) (+15.99)": "M[Oxidation]",
-    "Acetylation (Protein N-term) (+42.01)": "Protein N-term[Acetylation]",
-}
+MODIFICATION_DICT = load_modification_dict("Quant/lfq/DDA/ion/QExactive/parse_settings_peaks.toml")
 
-# Some PEAKS export layouts omit the mass annotation from modification names
-# (e.g. "Carbamidomethylation" instead of "Carbamidomethylation (+57.02)").
-MODIFICATION_MAPPING_NO_MASS = {re.sub(r"\s*\(\+[\d.]+\)$", "", k): v for k, v in MODIFICATION_MAPPING.items()}
+# PEAKS lists carbamidomethylation without a residue.
+DEFAULT_RESIDUE = {"Carbamidomethyl": "C"}
+
+# "Name (Residue) (+mass)"; residue and mass are optional, depending on the PEAKS export layout.
+PEAKS_MOD_PATTERN = re.compile(
+    r"^(?P<name>[^(]+?)\s*(?:\((?P<residue>[^)+-][^)]*)\))?\s*(?:\((?P<mass>[+-][\d.]+)\))?$"
+)
 
 
 def map_modification(mod: str) -> str:
     """
     Map a PEAKS modification name to its ProForma notation, with or without a mass annotation.
+
+    The name comes from the PEAKS parse-settings TOML, by PEAKS name first and by mass second.
 
     Parameters
     ----------
@@ -37,9 +39,16 @@ def map_modification(mod: str) -> str:
     str
         The mapped ProForma modification, or the original name if unmapped.
     """
-    if mod in MODIFICATION_MAPPING:
-        return MODIFICATION_MAPPING[mod]
-    return MODIFICATION_MAPPING_NO_MASS.get(mod, mod)
+    match = PEAKS_MOD_PATTERN.match(mod.strip())
+    if not match:
+        return mod
+    name = MODIFICATION_DICT.get(match["name"])
+    if name is None and match["mass"]:
+        name = lookup_modification_name(float(match["mass"]), MODIFICATION_DICT)
+    if name is None:
+        return mod
+    residue = match["residue"] or DEFAULT_RESIDUE.get(name, "")
+    return f"{residue}[{name}]"
 
 
 def clean_text(text: str) -> str:

@@ -376,6 +376,43 @@ class TestBuildVariantDescriptions:
         descriptions = list(build_variant_descriptions(INSTANOVO_MODES))
         assert len(set(descriptions)) == len(descriptions) == len(INSTANOVO_MODES)
 
+    def test_an_ensemble_reads_apart_from_its_first_model(self):
+        # Same decoding, beams and version: only the checkpoint field tells the two runs apart.
+        ensemble = "instanovo-v1.3.0 + instanovo-v1.3.0-seed101 + instanovo-v1.3.0-seed103"
+        df = pd.DataFrame(
+            [
+                _datapoint("single", "InstaNovo", "beam search", 10, "instanovo-v1.3.0", "1.3.0"),
+                _datapoint("ensemble", "InstaNovo", "beam search", 10, ensemble, "1.3.0"),
+            ]
+        )
+        assert list(build_variant_descriptions(df)) == [
+            "instanovo-v1.3.0",
+            "ensemble of 3 (instanovo-v1.3.0, instanovo-v1.3.0-seed101, instanovo-v1.3.0-seed103)",
+        ]
+
+    def test_a_refined_ensemble_is_one_base_model_with_one_refinement(self):
+        refined = "instanovo-v1.3.0 + instanovo-v1.3.0-seed101 + instanovo-v1.3.0-seed103; instanovoplus-v1.3.0-alpha"
+        df = pd.DataFrame(
+            [
+                _datapoint("single", "InstaNovo", "beam search", 10, "instanovo-v1.3.0; instanovoplus-v1.3.0-alpha"),
+                _datapoint("ensemble", "InstaNovo", "beam search", 10, refined),
+            ]
+        )
+        assert list(build_variant_descriptions(df)) == [
+            "instanovo-v1.3.0 with InstaNovo+ refinement (instanovoplus-v1.3.0-alpha)",
+            "ensemble of 3 (instanovo-v1.3.0, instanovo-v1.3.0-seed101, instanovo-v1.3.0-seed103)"
+            " with InstaNovo+ refinement (instanovoplus-v1.3.0-alpha)",
+        ]
+
+    def test_a_plus_inside_a_checkpoint_name_is_not_an_ensemble(self):
+        df = pd.DataFrame(
+            [
+                _datapoint("a", "InstaNovo", "beam search", 10, "model+extra.ckpt"),
+                _datapoint("b", "InstaNovo", "beam search", 10, "instanovo-v1.3.0"),
+            ]
+        )
+        assert list(build_variant_descriptions(df)) == ["model+extra.ckpt", "instanovo-v1.3.0"]
+
     def test_an_empty_frame_gives_an_empty_series(self):
         assert len(build_variant_descriptions(pd.DataFrame())) == 0
 
@@ -666,6 +703,19 @@ class TestPlotMainMetric:
         fig = DeNovoPlotGenerator().plot_main_metric(REPEATED_TOOL, annotation_columns=["n_beams"])
         arrows = [a for a in fig.layout.annotations if getattr(a, "showarrow", False)]
         assert [a.text for a in arrows] == ["n_beams: 10"]
+
+    def test_release_stage_watermark_follows_the_annotation_argument(self):
+        def texts(fig):
+            return [a.text for a in fig.layout.annotations]
+
+        assert "-Alpha-" not in texts(DeNovoPlotGenerator().plot_main_metric(REPEATED_TOOL))
+        assert "-Beta-" in texts(DeNovoPlotGenerator().plot_main_metric(REPEATED_TOOL, annotation="-Beta-"))
+
+    def test_release_stage_watermark_sits_on_both_precision_coverage_curves(self):
+        plot = DeNovoPlotGenerator().plot_precision_coverage_curves
+        assert not [a for a in plot(REPEATED_TOOL).layout.annotations if a.text == "-Alpha-"]
+        marks = [a for a in plot(REPEATED_TOOL, annotation="-Alpha-").layout.annotations if a.text == "-Alpha-"]
+        assert sorted(a.xref for a in marks) == ["x domain", "x2 domain"]
 
     def test_an_empty_frame_returns_a_figure_rather_than_raising(self):
         # Boolean-indexing an empty frame drops its columns, which used to raise KeyError here.

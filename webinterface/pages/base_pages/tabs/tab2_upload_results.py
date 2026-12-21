@@ -135,8 +135,8 @@ def process_submission_form(
     if success:
         # Inform the user with a link to the next tab
         st.info(
-            "Form submitted successfully! Please navigate to the 'Results In-Depth' "
-            "or 'Results New Data' tab for the next step."
+            "Form submitted successfully! Please navigate to the 'View Public + New Results' tab to see your "
+            "result alongside the public results, or to the 'Submit New Results' tab to make it public."
         )
     return success
 

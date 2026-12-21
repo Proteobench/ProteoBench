@@ -61,8 +61,10 @@ set it dynamically as a plain Python attribute.
 ## Parameters that will never be parsed
 
 Some submission-form fields can't be retrieved from any tool's parameter or log file, because they
-capture information only the submitter knows. These are always left for manual entry, identical
-across all modules and tools:
+capture information only the submitter knows. For the quantification modules these are always left
+for manual entry, identical across all modules and tools. De novo parsers may prefill
+`postprocessing_performed` when the tool's own config records a postprocessing step (see
+[De novo sequencing tools](#de-novo-sequencing-tools)); the submitter can still change it.
 
 | Parameter | Description |
 |---|---|
@@ -521,7 +523,7 @@ Example sdrf [here](https://github.com/Proteobench/ProteoBench/blob/main/test/pa
 | ident_fdr_psm            |      Parsed from **psm_level_fdr_cutoff** from the json file       |
 | ident_fdr_peptide        |      Not parsed       |
 | ident_fdr_protein        |      Parsed from **protein_level_fdr_cutoff** from the json file      |
-| enable_match_between_runs|      Not parsed      |
+| enable_match_between_runs|      DDA only: True if **targeted_only** is false in the json file (unidentified features are matched to identified ones across runs); not parsed for DIA      |
 | precursor_mass_tolerance |      Parsed from **precursor_mass_tolerance** (+ **precursor_mass_tolerance_unit**) from the json file      |
 | fragment_mass_tolerance  |      Parsed from **fragment_mass_tolerance** (+ **fragment_mass_tolerance_unit**) from the json file      |
 | enzyme                   |      Parsed from **enzyme** from the json file       |
@@ -661,6 +663,26 @@ The `denovo_DDA_HCD` module uses a different, smaller set of parameter fields (d
 | remove_precursor_tol     | Tolerance window around the precursor m/z within which peaks are removed before prediction.                       |
 | isotope_error_range      | Allowed isotope error range (e.g. `"[0, 2]"`).                                                                     |
 | decoding_strategy        | Decoding strategy used (e.g. "greedy search", "beam search").                                                     |
+| postprocessing_performed | Whether a step was applied to the decoder's predictions after decoding. See *Postprocessing* below.               |
+| postprocessing_description | Short description of that step, if any.                                                                       |
+
+**Postprocessing.** A step counts as postprocessing when it takes the predictions the decoder
+produced and changes them afterwards, for example refinement of the sequences by a second model or
+rescoring of the predictions. A model that is itself the decoder is not postprocessing, even if the
+same model can elsewhere serve as a refinement step. Most de novo parsers can't tell from the config
+whether such a step ran, so they leave `postprocessing_performed` at its default (`False`) for the
+submitter to set in the form. A parser sets it only when the tool's config records the step
+unambiguously, and then also fills in `postprocessing_description`.
+
+*Example: InstaNovo.* InstaNovo+ is a diffusion model that can run in two ways:
+
+- **Refining InstaNovo's transformer predictions** (`refine: true` alongside an `instanovo_model`):
+  the transformer decodes and InstaNovo+ then refines its output, so this is postprocessing.
+  `postprocessing_performed` is `True` and the description reads
+  `InstaNovo+ (instanovoplus-v1.1.0) refinement of the InstaNovo transformer predictions`.
+- **On its own** (`instanovo diffusion predict`, reported as `decoding_strategy: diffusion sampling`):
+  InstaNovo+ is the decoder, so `postprocessing_performed` is `False`, even if the config carries
+  `refine: true`.
 
 ### AdaNovo
 *Parsed parameter file: config.yaml
@@ -713,7 +735,7 @@ all absent is left empty.
 |--------------------------|-------------|
 | software_name            | InstaNovo (fixed) |
 | software_version         | Parsed from **software_version** or **instanovo_version**; falls back to `1.2.2` when neither is present |
-| checkpoint               | Parsed from **instanovo_model** (or **model_path**, **model**). With InstaNovo+ refinement (**refine** set and an **instanovo_plus_model** named) both checkpoints are reported, e.g. `instanovo-v1.2.0; instanovoplus-v1.1.0`. InstaNovo+ run on its own reports **instanovo_plus_model** |
+| checkpoint               | Parsed from **instanovo_model** (or **model_path**, **model**). With InstaNovo+ refinement (**refine** set and an **instanovo_plus_model** named) both checkpoints are reported, e.g. `instanovo-v1.2.0; instanovoplus-v1.1.0`. With an ensemble (**ensemble_models** listing further checkpoints) every checkpoint is reported in the base model's place, joined by a plus sign with a space on each side, e.g. `instanovo-v1.3.0 + instanovo-v1.3.0-seed101 + instanovo-v1.3.0-seed103; instanovoplus-v1.3.0-alpha`. InstaNovo+ run on its own reports **instanovo_plus_model** |
 | n_beams                  | Parsed from **num_beams** or **n_beams** |
 | n_peaks                  | Parsed from **n_peaks** |
 | precursor_mass_tolerance | Parsed from **precursor_mass_tol** or **precursor_mass_tolerance** (as written, without a unit); otherwise from **filter_precursor_ppm**, with the unit added (e.g. `20 ppm`) |
@@ -727,6 +749,8 @@ all absent is left empty.
 | max_precursor_charge     | Parsed from **max_charge** |
 | remove_precursor_tol     | Parsed from **remove_precursor_tol** |
 | isotope_error_range      | Parsed from **isotope_error_range** (stringified) |
+| postprocessing_performed | `True` if **refine** is set and an **instanovo_model** ran; see *Postprocessing* under [De novo sequencing tools](#de-novo-sequencing-tools) |
+| postprocessing_description | Names the **instanovo_plus_model** used for refinement |
 | decoding_strategy        | Checked in this order: `diffusion sampling` for InstaNovo+ run on its own (**diffusion_only** set, or only an **instanovo_plus_model** named); `knapsack beam search` if **use_knapsack** is set; `greedy search` if the number of beams is 1; `beam search` for any other number of beams; otherwise from **decoding** (`greedy` or `beam`) |
 
 ### Pi-HelixNovo

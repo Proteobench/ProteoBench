@@ -104,6 +104,56 @@ def test_combined_transformer_and_refinement_is_still_a_beam_search():
     assert actual.checkpoint == "instanovo-v1.2.0; instanovoplus-v1.1.0"
 
 
+def test_refinement_of_transformer_predictions_is_postprocessing():
+    """InstaNovo+ refining the transformer's output is a step after decoding."""
+    actual = instanovo_params.extract_params(TESTDATA_DIR / "params/denovo/instanovo/config_v1_2_2.yaml")
+
+    assert actual.postprocessing_performed is True
+    assert actual.postprocessing_description == (
+        "InstaNovo+ (instanovoplus-v1.1.0) refinement of the InstaNovo transformer predictions"
+    )
+
+
+def test_diffusion_only_is_not_postprocessing():
+    """InstaNovo+ run on its own is the decoder, not a step applied to another one."""
+    actual = instanovo_params.extract_params(TESTDATA_DIR / "params/denovo/instanovo/config_v1_2_2_diffusion_only.yaml")
+
+    assert actual.postprocessing_performed is False
+    assert pd.isna(actual.postprocessing_description)
+
+
+def test_explicit_diffusion_only_with_refine_flag_is_not_postprocessing():
+    """`diffusion_only` wins even when the config also carries `refine: true` and a transformer checkpoint."""
+    config = yaml.dump(
+        {
+            "diffusion_only": True,
+            "instanovo_model": "instanovo-v1.2.0",
+            "instanovo_plus_model": "instanovoplus-v1.1.0",
+            "refine": True,
+        }
+    )
+    assert instanovo_params.extract_params(config).postprocessing_performed is False
+
+
+def test_unrefined_transformer_run_is_not_postprocessing():
+    """A transformer run without refinement reports no postprocessing, whether or not InstaNovo+ is named."""
+    for config in (
+        {"instanovo_model": "instanovo-v1.2.0", "num_beams": 1},
+        {"instanovo_model": "instanovo-v1.2.0", "instanovo_plus_model": "instanovoplus-v1.1.0", "refine": False},
+    ):
+        actual = instanovo_params.extract_params(yaml.dump(config))
+        assert actual.postprocessing_performed is False
+        assert pd.isna(actual.postprocessing_description)
+
+
+def test_refinement_without_a_named_refiner_is_still_postprocessing():
+    """`refine: true` with the default InstaNovo+ checkpoint still refines the predictions."""
+    actual = instanovo_params.extract_params(yaml.dump({"instanovo_model": "instanovo-v1.2.0", "refine": True}))
+
+    assert actual.postprocessing_performed is True
+    assert actual.postprocessing_description == "InstaNovo+ refinement of the InstaNovo transformer predictions"
+
+
 def test_tokens_come_from_residues_not_the_remapping():
     """`residue_remapping` keys are input spellings that get rewritten, not model tokens."""
     remapping_only = yaml.dump({"residue_remapping": {"M(ox)": "M[UNIMOD:35]", "(+42.01)": "[UNIMOD:1]"}})
@@ -118,3 +168,54 @@ def test_tokens_come_from_residues_not_the_remapping():
     tokens = instanovo_params.extract_params(with_residues).tokens
     assert tokens == "G; M[UNIMOD:35]"
     assert "M(ox)" not in tokens
+
+
+# The v1.3.0 ensemble as the InstaNovo docs show it: the first model plus two further seeds.
+V1_3_0_ENSEMBLE = {
+    "instanovo_model": "instanovo-v1.3.0",
+    "ensemble_models": ["instanovo-v1.3.0-seed101", "instanovo-v1.3.0-seed103"],
+    "instanovo_plus_model": "instanovoplus-v1.3.0-alpha",
+    "num_beams": 10,
+}
+
+
+def test_an_ensemble_records_every_checkpoint():
+    """An ensemble run names all its checkpoints, so it is not recorded as the first model alone."""
+    actual = instanovo_params.extract_params(yaml.dump(V1_3_0_ENSEMBLE))
+    assert actual.checkpoint == "instanovo-v1.3.0 + instanovo-v1.3.0-seed101 + instanovo-v1.3.0-seed103"
+    assert actual.decoding_strategy == "beam search"
+    assert actual.n_beams == 10
+
+
+def test_a_refined_ensemble_keeps_the_refinement_after_the_ensemble():
+    """The ensemble takes the base model's place, and the refinement still follows after "; "."""
+    actual = instanovo_params.extract_params(yaml.dump({**V1_3_0_ENSEMBLE, "refine": True}))
+    assert actual.checkpoint == (
+        "instanovo-v1.3.0 + instanovo-v1.3.0-seed101 + instanovo-v1.3.0-seed103; instanovoplus-v1.3.0-alpha"
+    )
+    assert actual.decoding_strategy == "beam search"
+
+
+def test_an_empty_ensemble_is_a_single_model():
+    """`ensemble_models: []` is the default in every v1.3.0 config and means one model."""
+    single = {**V1_3_0_ENSEMBLE, "ensemble_models": []}
+    assert instanovo_params.extract_params(yaml.dump(single)).checkpoint == "instanovo-v1.3.0"
+
+    refined = {**single, "refine": True}
+    assert instanovo_params.extract_params(yaml.dump(refined)).checkpoint == (
+        "instanovo-v1.3.0; instanovoplus-v1.3.0-alpha"
+    )
+
+
+def test_a_config_without_the_ensemble_key_is_unchanged():
+    """Configs from before v1.3.0 carry no `ensemble_models` and parse as before."""
+    config = {key: value for key, value in V1_3_0_ENSEMBLE.items() if key != "ensemble_models"}
+    assert instanovo_params.extract_params(yaml.dump(config)).checkpoint == "instanovo-v1.3.0"
+
+
+def test_diffusion_only_ignores_the_ensemble_default():
+    """InstaNovo+ run on its own names only its checkpoint, whatever `ensemble_models` holds."""
+    config = yaml.dump({"instanovo_plus_model": "instanovoplus-v1.3.0-alpha", "ensemble_models": [], "num_beams": 5})
+    actual = instanovo_params.extract_params(config)
+    assert actual.checkpoint == "instanovoplus-v1.3.0-alpha"
+    assert actual.decoding_strategy == "diffusion sampling"

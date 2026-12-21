@@ -47,3 +47,25 @@ def test_log_without_scan_window(tmp_path):
 
     params = diann_params.extract_params(log)
     assert pd.isna(params.scan_window)
+
+
+@pytest.mark.parametrize(
+    "flags,expected",
+    [
+        ("", "RT-dependent normalization"),
+        (" --no-norm", "No normalization"),
+        (" --global-norm", "Global normalization"),
+        (" --no-rt-norm", "No RT-dependent normalization"),
+        (" --sig-norm", "RT & signal-dep. normalization"),
+        (" --sig-norm --no-norm", "No normalization"),
+    ],
+)
+def test_normalization_flags(tmp_path, flags, expected):
+    """Normalization flags on the command line, alone and combined (--no-norm wins)."""
+    source = (TESTDATA_DIR / "DIANN_output_20240229_report.log.txt").read_text()
+    lines = source.splitlines(True)
+    command = next(i for i, line in enumerate(lines) if line.startswith("diann.exe "))
+    lines[command] = lines[command].rstrip("\n") + flags + "\n"
+    log = tmp_path / "flags.log.txt"
+    log.write_text("".join(lines))
+    assert diann_params.extract_params(log).abundance_normalization_ions == expected

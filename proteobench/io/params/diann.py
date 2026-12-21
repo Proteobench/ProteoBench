@@ -548,6 +548,9 @@ def extract_params(
         parameters["abundance_normalization_ions"] = "No normalization"
     elif "global-norm" in cmdline_dict:
         parameters["abundance_normalization_ions"] = "Global normalization"
+    elif "no-rt-norm" in cmdline_dict:
+        # DIA-NN documents only that this disables the RT-dependent step, not what replaces it.
+        parameters["abundance_normalization_ions"] = "No RT-dependent normalization"
     elif "sig-norm" in cmdline_dict:
         parameters["abundance_normalization_ions"] = "RT & signal-dep. normalization"
     else:

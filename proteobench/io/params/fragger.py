@@ -318,6 +318,8 @@ def extract_params(
             params.abundance_normalization_ions = "No normalization"
         elif "--global-norm" in diann_opts:
             params.abundance_normalization_ions = "Global normalization"
+        elif "--no-rt-norm" in diann_opts:
+            params.abundance_normalization_ions = "No RT-dependent normalization"
         elif "--sig-norm" in diann_opts:
             params.abundance_normalization_ions = "RT & signal-dep. normalization"
         else:

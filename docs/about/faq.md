@@ -124,6 +124,18 @@ Where appropriate datasets exist, yes — see the entrapment-based modules (e.g.
 into the FASTA that cannot be legitimately identified to estimate the true false discovery
 proportion independent of what the search engine reports.
 
+## What is the pMultiQC report?
+
+In the "View Single Result" tab of a quantification module, the "Generate pMultiQC Report" button
+runs [pmultiqc](https://github.com/bigbio/pmultiqc) on the
+[intermediate format](../concepts/intermediate-format.md) of the selected result. The report adds
+QC plots such as missing values, CV distributions and intensity distributions, and can be
+downloaded as a single HTML file. Generating it can take up to a minute. If you use it, please cite:
+
+> Yue QX, Dai C, Kamatchinathan S, *et al.* pmultiqc: An open-source, lightweight, and
+> metadata-oriented QC reporting library for MS proteomics. *Mol Cell Proteomics* (2026).
+> doi: [10.1016/j.mcpro.2026.101530](https://doi.org/10.1016/j.mcpro.2026.101530)
+
 ## How should I read the main plot on a module page?
 
 As decision support, not a ranking. A tool that does well on one module, dataset, or metric may not

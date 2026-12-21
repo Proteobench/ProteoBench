@@ -7,30 +7,20 @@ import pathlib
 
 import pandas as pd
 
-from proteobench.io.params import ProteoBenchParameters
+from proteobench.io.params import ProteoBenchParameters, load_modification_dict, lookup_modification_name
 
-MODIFICATION_MAPPING = {
-    # X!Tandem format: mass@residue
-    "57.02146@C": "C[Carbamidomethyl]",
-    "15.99491@M": "M[Oxidation]",
-    "+42.01056@[": "N-term[Acetyl]",
-    "-18.0106@^E": "N-term E[Pyro-glu]",
-    "-17.0265@^Q": "N-term Q[Pyro-glu]",
-    # X!Tandem "quick" options
-    "Acetyl(N-term)": "N-term[Acetyl]",
-    "Pyrolidone(N-term)": "N-term[Pyrolidone]",
-    # Sage format: residue:mass or ^residue:mass
-    "C:57.021465": "C[Carbamidomethyl]",
-    "M:15.994915": "M[Oxidation]",
-    "^E:-18.010565": "N-term E[Pyro-glu]",
-    "^Q:-17.026548": "N-term Q[Pyro-glu]",
-}
+# ponytail: the mods section is identical in every i2MassChroQ TOML, so read one copy.
+MODIFICATION_DICT = load_modification_dict("Quant/lfq/DDA/ion/QExactive/parse_settings_i2massChroQ.toml")
+
+# X!Tandem "quick" options are flags, not mass shifts, so they stay here.
+QUICK_MODS = {"Acetyl(N-term)": "N-term[Acetyl]", "Pyrolidone(N-term)": "N-term[Pyrolidone]"}
 
 
 def _homogenize_mods(raw_mods: str, sep: str = ";") -> str:
-    """Map raw modification strings to ProForma-like format using MODIFICATION_MAPPING.
+    """Map raw modification strings to ProForma-like format.
 
-    Splits on *sep*, looks up each token, and falls back to the raw token if not found.
+    Accepts X!Tandem ``mass@residue`` and Sage ``residue:mass`` tokens; names come from the TOML by mass.
+    Unknown tokens are kept as-is.
     """
     if not raw_mods or not raw_mods.strip():
         return ""
@@ -39,7 +29,22 @@ def _homogenize_mods(raw_mods: str, sep: str = ";") -> str:
         mod = mod.strip()
         if not mod:
             continue
-        mapped.append(MODIFICATION_MAPPING.get(mod, mod))
+        if mod in QUICK_MODS:
+            mapped.append(QUICK_MODS[mod])
+            continue
+        mass, residue = mod.split("@", 1) if "@" in mod else mod.split(":", 1)[::-1] if ":" in mod else (mod, "")
+        try:
+            name = lookup_modification_name(float(mass), MODIFICATION_DICT)
+        except ValueError:
+            name = None
+        if name is None:
+            mapped.append(mod)
+        elif residue == "[":
+            mapped.append(f"N-term[{name}]")
+        elif residue.startswith("^"):
+            mapped.append(f"N-term {residue[1:]}[{name}]")
+        else:
+            mapped.append(f"{residue}[{name}]")
     return ", ".join(mapped)
 
 

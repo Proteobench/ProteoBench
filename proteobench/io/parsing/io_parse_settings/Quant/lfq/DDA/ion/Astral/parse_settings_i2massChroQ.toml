@@ -37,7 +37,7 @@
 "isalpha" = true
 "isupper" = true
 "pattern"="(?<=\\[).+?(?=\\])"
-"modification_dict" = {"mod:00397" = "Carbamidomethyl", "mod:01160" = "Ammonia-loss", "mod:00394" = "Acetyl", "mod:00425" = "Oxidation", "mod:00704" = "Dehydrated", "mod:00719" = "Oxidation"}
+"modification_dict" = {"mod:00397" = "Carbamidomethyl", "mod:01160" = "Ammonia-loss", "mod:00394" = "Acetyl", "mod:00425" = "Oxidation", "mod:00704" = "Dehydrated", "mod:00719" = "Oxidation", "57.021464" = "Carbamidomethyl", "15.994915" = "Oxidation", "42.010565" = "Acetyl", "-18.010565" = "Pyro-glu", "-17.026548" = "Pyro-glu"}
 
 [upload_info]
 "datapoint_file" = "*.tsv"

@@ -157,8 +157,12 @@ def lookup_modification_name(mass: float, modification_dict: dict, tolerance: fl
     """
     for key, name in modification_dict.items():
         key = key.strip("[]")
+        try:
+            key_mass = float(key)
+        except ValueError:  # non-mass keys such as PSI-MOD accessions
+            continue
         decimals = len(key.partition(".")[2])
-        if abs(mass - float(key)) <= max(tolerance, 0.5 * 10**-decimals):
+        if abs(mass - key_mass) <= max(tolerance, 0.5 * 10**-decimals):
             return name
     return None
 

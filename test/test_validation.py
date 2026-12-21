@@ -228,12 +228,21 @@ def test_charge_missing_param_warns_not_errors():
 
 
 def test_peptide_length_out_of_range_errors():
-    df = make_standard_df(Sequence=["AAA", "A" * 40, "PEPTIDEK", "ELVISLIVESR"])
+    df = make_standard_df(proforma=["AAA", "A" * 40, "PEPTIDEK", "ELVISLIVESR"])
     issues = check_peptide_length(df, make_params(), ModuleValidationConfig())
     errors = [i for i in issues if i.severity == Severity.ERROR]
     assert len(errors) == 1
     assert errors[0].code == "peptide_length_out_of_range"
     assert "AAA" in errors[0].examples
+
+
+def test_peptide_length_ignores_modification_annotations():
+    # "VFR[Oxidation]RDTHK" is 8 residues once the bracketed modification is
+    # stripped, not 17
+    df = make_standard_df(proforma=["VFR[Oxidation]RDTHK", "PEPTIDEK", "ELVISLIVESR", "SAMPLERPEPK"])
+    params = make_params(min_peptide_length=6, max_peptide_length=11)
+    issues = check_peptide_length(df, params, ModuleValidationConfig())
+    assert not any(i.severity == Severity.ERROR for i in issues)
 
 
 def test_peptide_length_missing_param_warns():
@@ -254,6 +263,14 @@ def test_enzyme_missed_cleavages_warning_only():
     issues = check_enzyme(df, params, ModuleValidationConfig())
     assert not any(i.severity == Severity.ERROR for i in issues)
     assert any(i.code == "missed_cleavages_exceeded" and i.severity == Severity.WARNING for i in issues)
+
+
+def test_enzyme_ignores_letters_in_modification_names():
+    # The "r" in "Carbamidomethyl" must not count as an extra R cleavage site (#1195).
+    df = make_standard_df(Sequence=["PEPC[Carbamidomethyl]TIDEK", "ELVISLIVESR", "SAMPLEK", "VFM[Oxidation]DTHK"])
+    params = make_params(enzyme="Trypsin", allowed_miscleavages=0)
+    issues = check_enzyme(df, params, ModuleValidationConfig())
+    assert not any(i.code == "missed_cleavages_exceeded" for i in issues)
 
 
 def test_enzyme_chymotrypsin_is_supported():
@@ -359,6 +376,19 @@ def test_max_modifications_exceeded_warns():
     warnings = [i for i in issues if i.severity == Severity.WARNING]
     assert any(i.code == "max_modifications_exceeded" for i in warnings)
     assert any("3 mods" in str(e) for i in warnings for e in i.examples)
+
+
+def test_max_modifications_ignores_fixed_mods():
+    # Two fixed Carbamidomethyl + one variable Oxidation = 1 variable mod (#1195).
+    df = make_standard_df()
+    df["proforma"] = [
+        "PEPC[Carbamidomethyl]TIC[Carbamidomethyl]M[Oxidation]K",
+        "ELVISLIVESR",
+        "SAMPLERPEPK",
+        "VFRRDTHK",
+    ]
+    issues = check_max_modifications(df, make_params(max_mods=1), ModuleValidationConfig())
+    assert not any(i.code == "max_modifications_exceeded" for i in issues)
 
 
 def test_max_modifications_within_limit_passes():

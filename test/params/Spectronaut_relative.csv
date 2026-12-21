@@ -24,7 +24,7 @@ min_fragment_mz,
 max_fragment_mz,
 quantification_method,MS2
 protein_inference,IDPicker
-abundance_normalization_ions,True
+abundance_normalization_ions,Cross-run (Automatic)
 predictors_library,
 scan_window,Dynamic
 postprocessing_performed,False

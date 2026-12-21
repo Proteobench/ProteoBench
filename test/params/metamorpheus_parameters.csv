@@ -21,6 +21,6 @@ min_precursor_charge,
 max_precursor_charge,
 quantification_method,FlashLFQ
 protein_inference,Parsimony
-abundance_normalization_ions,False
+abundance_normalization_ions,No normalization
 postprocessing_performed,False
 postprocessing_description,

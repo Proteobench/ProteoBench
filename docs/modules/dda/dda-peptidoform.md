@@ -59,6 +59,9 @@ Tool-specific setup instructions for this module are still being written. In the
 the same tools and input conventions for the QExactive DDA dataset.
 ```
 
+For WOMBAT, rows where FlashLFQ joined several peptides with `|` (for example `PEPAK|PEPBK`) are
+removed before scoring, because they do not correspond to one peptidoform.
+
 ## Parameters tracked for public submission
 
 Upload your parameter file alongside your results. See

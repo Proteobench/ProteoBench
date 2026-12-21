@@ -9,7 +9,7 @@ import pathlib
 import pandas as pd
 import yaml
 
-from proteobench.io.params import ProteoBenchParameters
+from proteobench.io.params import DENOVO_PARAMS_JSON, ProteoBenchParameters
 
 
 def extract_params(file_path: str) -> ProteoBenchParameters:
@@ -26,7 +26,7 @@ def extract_params(file_path: str) -> ProteoBenchParameters:
     ProteoBenchParameters
         The extracted parameters as a ProteoBenchParameters object.
     """
-    params = ProteoBenchParameters(json_path="denovo/denovo_lfq_DDA_HCD.json")
+    params = ProteoBenchParameters(filename=DENOVO_PARAMS_JSON)
 
     try:
         file = yaml.safe_load(file_path)

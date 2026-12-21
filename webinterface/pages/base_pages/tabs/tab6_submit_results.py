@@ -344,6 +344,11 @@ def clear_highlight_column(all_datapoints_submission: str) -> None:
             df.drop(col, inplace=True, axis=1)
 
 
+def _is_empty(value) -> bool:
+    """Return True for values that all mean "not set" (None, NaN, "", "[MISSING]")."""
+    return value is None or str(value) in ("", "nan", "None", "[MISSING]")
+
+
 def compare_dictionaries(old_dict, new_dict):
     """
     Generate a human-readable string describing differences between two dictionaries.
@@ -368,7 +373,7 @@ def compare_dictionaries(old_dict, new_dict):
     for key in all_keys:
         old_value = old_dict.get(key, "[MISSING]")
         new_value = new_dict.get(key, "[MISSING]")
-        if str(old_value) != str(new_value) and not (old_value is None and new_value == "[MISSING]"):
+        if str(old_value) != str(new_value) and not (_is_empty(old_value) and _is_empty(new_value)):
             changes.append(f"- **{key}**: `{old_value}` → `{new_value}`")
 
     if changes:

@@ -159,6 +159,9 @@ _INT_FIELDS = (
     "max_mz",
 )
 
+# Field list for de novo parameter readers (the default filename is the quant one).
+DENOVO_PARAMS_JSON = os.path.join(os.path.dirname(__file__), "json", "denovo", "denovo_DDA_HCD.json")
+
 
 @dataclass
 class ProteoBenchParameters:

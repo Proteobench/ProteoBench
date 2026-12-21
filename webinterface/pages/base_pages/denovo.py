@@ -1295,6 +1295,9 @@ class DeNovoUIObjects(BaseUIModule):
         # the parameter file re-application above, which does a full dict replacement and
         # would otherwise overwrite this value.
         st.session_state[self.variables.params_file_dict]["software_name"] = self.user_input["input_format"]
+        # The read-only widget keeps its seeded value (empty for tools without a parameter
+        # reader), which would otherwise submit software_name "" and show up in the PR diff.
+        st.session_state[self.variables.prefix_params + "software_name"] = self.user_input["input_format"]
 
         # Always show parameter fields, comments, and confirmation checkbox.
         tab5_quant.generate_additional_parameters_fields_submission(

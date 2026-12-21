@@ -2,10 +2,22 @@
 Adding a new module
 ###################
 
-Here we provide a comprehensive overview of how to set up a new module in ProteoBench,
-currently focused on quantification modules, where you only need to check and maybe
-slightly modify some components. For entirely new module types, you will need
-to create a new version if it says 'check, modify or add' of a component.
+There are two ways to add a module, and they take very different amounts of work.
+Decide first which one you are doing:
+
+**A module like an existing one** (for example a new LFQ dataset, instrument or
+acquisition mode, or another de novo dataset). The data, scoring, metrics and plots
+stay the same; only the dataset and its settings change. This is mostly
+configuration: a thin module class, TOML files, registry entries and a web page.
+Follow :ref:`checklist-existing-kind`.
+
+**A new kind of module** (for example the entrapment module, which measures FDR
+control instead of quantification). The intermediate data, metrics or plots are new,
+so you write your own parser settings, score, datapoint, plot generator and
+web-interface classes, then do everything from the first path as well.
+Follow :ref:`checklist-new-kind`.
+
+The sections below describe each component in detail. Both checklists point to them.
 
 
 Terms
@@ -1020,22 +1032,83 @@ To work locally on the documentation and get a live preview, install the require
 Then browse to http://localhost:8000 to watch the live preview.
 
 
-Checklist
-=========
+Checklists
+==========
 
-This checklist is meant to help you add a new module to ProteoBench. It is not
-meant to be exhaustive, but it should cover the most important steps. To see which
-files need to change for adding a module, have a look at one of the
-recent examples. Adding a quant module (based on other quant modules):
-`PR 703 <https://github.com/Proteobench/ProteoBench/pull/703/files>`_. Or for adding
-a new type of module:
+These checklists cover the most important steps, but they are not exhaustive.
+When in doubt, copy the closest existing module and compare against it.
+
+.. _checklist-existing-kind:
+
+A. A module like an existing one
+--------------------------------
+
+Example: adding a quant module based on other quant modules,
+`PR 703 <https://github.com/Proteobench/ProteoBench/pull/703/files>`_. Pick the closest
+existing module (for example :file:`quant_lfq_ion_DDA_Astral.py`) and copy it.
+
+1. **Module class.** Copy a module in :file:`proteobench/modules/quant/` (or
+   :file:`proteobench/modules/denovo/`) and set ``module_id``, the results repository
+   names and the precursor column. Keep the parent's ``benchmarking`` method unless the
+   dataset really needs something different.
+2. **Settings directory.** Create a new folder under
+   :file:`proteobench/io/parsing/io_parse_settings/` with a ``module_settings.toml``
+   (expected species ratios, ``[general]``, and ``[reference_database]`` for validation)
+   and one parse settings TOML per supported tool. Copy them from the closest module and
+   update the ``[condition_mapper]`` and ``[run_mapper]`` raw-file names and the
+   ``[upload_info]`` texts. See step 2 of :ref:`checklist-new-kind` for the
+   ``[upload_info]`` keys.
+3. **Registries.** Add the module to:
+
+   - ``parse_settings_files.toml``: one section mapping each tool to its TOML file
+   - ``MODULE_SETTINGS_DIRS`` in :file:`proteobench/modules/constants.py`
+   - ``MODULE_TO_CLASS`` in :file:`proteobench/io/parsing/parse_settings.py`
+     (the existing parser class, e.g. ``ParseSettingsQuant``)
+   - ``MODULE_CLASSES`` in :file:`proteobench/utils/server_io.py` (programmatic submission)
+   - ``REPO_MODULE_REGISTRY`` in :file:`resubmit_datapoints.py` (step 11 of :ref:`checklist-new-kind`)
+
+4. **Web interface.** Copy a variables dataclass in
+   :file:`webinterface/pages/pages_variables/` and a page in :file:`webinterface/pages/`,
+   then give every session-state key a new unique suffix. Set the sidebar metadata,
+   ``doc_url``, ``raw_data_url`` and the release-stage flag (step 8 of :ref:`checklist-new-kind`). Reuse the
+   existing UI objects (``QuantUIObjects`` or ``DeNovoUIObjects``).
+5. **Results repositories.** Create the results repository and its Proteobot fork
+   (step 10 of :ref:`checklist-new-kind`).
+6. **Docs and tests.** Add a module page under :file:`docs/modules/`, run
+   ``python docs/generate_module_grid.py``, and add test data for at least one tool.
+
+.. _checklist-new-kind:
+
+B. A new kind of module
+-----------------------
+
+Example: the entrapment module. It has its own class for every layer, and you can use
+its files as a template:
+
+- module: :file:`proteobench/modules/entrapment/entrapment_base_module.py` and
+  :file:`entrapment_ion_DIA_Astral.py`
+- parser settings: ``ParseSettingsEntrapment`` in
+  :file:`proteobench/io/parsing/parse_settings.py`, with TOMLs in
+  :file:`proteobench/io/parsing/io_parse_settings/entrapment/`
+- score: :file:`proteobench/score/entrapmentscores.py`
+- datapoint: :file:`proteobench/datapoint/entrapment_datapoint.py`
+- plots: :file:`proteobench/plotting/plot_generator_entrapment.py`
+- web interface: :file:`webinterface/pages/base_pages/entrapment.py` (``EntrapmentUIObjects``),
+  :file:`webinterface/pages/pages_variables/Entrapment/` and
+  :file:`webinterface/pages/12_Entrapment_DIA_ion_Astral.py`
+- parameter form: :file:`proteobench/io/params/json/Entrapment/`
+- tests: :file:`test/test_module_entrapment_ion_DIA_Astral.py`
+
+An older example of a new kind of module is the de novo module,
 `PR 727 <https://github.com/Proteobench/ProteoBench/pull/727/files>`_.
 
-
-1. Subclass :class:`~proteobench.modules.quant.quant_base_module.QuantModule` and replace
-   the :func:`benchmarking` method with your own implementation. You can copy from other
-   modules in the folder
-   `proteobench/modules <https://github.com/Proteobench/ProteoBench/tree/main/proteobench/modules>`_
+1. Write a base module class for the new kind (as ``EntrapmentModule`` or
+   :class:`~proteobench.modules.quant.quant_base_module.QuantModule`) with its own
+   :func:`benchmarking` method, plus a thin subclass per dataset. You can copy from
+   the modules in
+   `proteobench/modules <https://github.com/Proteobench/ProteoBench/tree/main/proteobench/modules>`_.
+   If the new kind needs its own exception for a failing step, add it to
+   :file:`proteobench/exceptions.py` under ``ProteobenchError``.
 2. Define the input formats using toml files in a new subfolder of
    `proteobench/io/parsing/io_parse_settings <https://github.com/Proteobench/ProteoBench/tree/main/proteobench/io/parsing/io_parse_settings>`_.
    Each tool TOML must include an ``[upload_info]`` section with four keys:
@@ -1065,9 +1138,11 @@ a new type of module:
    base ``[upload_info]`` with the matching override (if any) and returns the result as a dict.
    Missing ``[upload_info]`` sections are handled gracefully — no message is shown in the UI.
 
-3. Check, modify or add a parsing procedures in
-   `proteobench/io/parsing <https://github.com/Proteobench/ProteoBench/tree/main/proteobench/io/parsing>`_
-   e.g. :file:`parse_ion.py` or :file:`parse_peptidoform.py`.
+3. Add a parser settings class for the new input format in
+   :file:`proteobench/io/parsing/parse_settings.py` (as ``ParseSettingsEntrapment``) and
+   register it in ``MODULE_TO_CLASS``. Add the file loaders it needs in
+   `proteobench/io/parsing <https://github.com/Proteobench/ProteoBench/tree/main/proteobench/io/parsing>`_,
+   or reuse those in :file:`parse_ion.py` or :file:`parse_peptidoform.py`.
 4. **Create a datapoint class** by subclassing
    :class:`~proteobench.datapoint.datapoint_base.DatapointBase` in
    `proteobench/datapoint <https://github.com/Proteobench/ProteoBench/tree/main/proteobench/datapoint>`_.
@@ -1097,7 +1172,8 @@ a new type of module:
 
    See :ref:`plot-configuration` for detailed examples.
 7. Check, modify or add parameter parsing for new tools in
-   `proteobench/io/params <https://github.com/Proteobench/ProteoBench/tree/main/proteobench/io/params>`_
+   `proteobench/io/params <https://github.com/Proteobench/ProteoBench/tree/main/proteobench/io/params>`_,
+   and add a parameter-form JSON for the new kind in :file:`proteobench/io/params/json/`.
 8. **Create a module variables file** in
    `webinterface/pages/pages_variables <https://github.com/Proteobench/ProteoBench/tree/main/webinterface/pages/pages_variables>`_
    with a ``dataclass`` defining all module-specific settings. **Required fields:**
@@ -1124,9 +1200,11 @@ a new type of module:
    The module will be automatically discovered by the module registry system.
    See the "Module Variables and Sidebar Configuration" section above for detailed examples.
 
-9. Add a new page file to
+9. Write a UI objects class for the new kind by subclassing ``BaseUIModule`` in
+   :file:`webinterface/pages/base_pages/base.py` (as ``EntrapmentUIObjects``), then add a
+   new page file to
    `webinterface/pages <https://github.com/Proteobench/ProteoBench/tree/main/webinterface/pages>`_
-   using the base functionality and your ``pages_variables`` dataclass. Name the file with
+   that passes it to ``BaseStreamlitUI`` together with your ``pages_variables`` dataclass. Name the file with
    an optional numeric prefix for ordering (e.g., ``8_Quant_LFQ_DDA_ion_Astral.py``).
 10. Create a new results repository for the module in
     `Proteobench <https://github.com/Proteobench>`_ and
@@ -1141,3 +1219,5 @@ a new type of module:
     For a new module category, register a *validation profile* and point the
     module at it via ``[validation] profile = "<name>"``.
     See :doc:`submission-validation`.
+13. Do the registry, docs and test steps of :ref:`checklist-existing-kind`
+    (steps 3, 5 and 6), using your new classes.

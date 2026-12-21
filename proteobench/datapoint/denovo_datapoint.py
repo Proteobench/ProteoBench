@@ -304,7 +304,7 @@ class DenovoDatapoint(DatapointBase):
         _ = intermediate.pop("peptide_str")
 
         result_datapoint = DenovoDatapoint(
-            id=input_format + "_" + user_input["software_version"] + "_" + formatted_datetime,
+            id=input_format + "_" + str(user_input["software_version"]) + "_" + formatted_datetime,
             software_name=input_format,
             software_version=user_input["software_version"],
             checkpoint=user_input["checkpoint"],

@@ -7,33 +7,20 @@ import os
 import pathlib
 from typing import Union
 
-import tomllib
-
 import pandas as pd
 
-from proteobench.io.params import ProteoBenchParameters
+from proteobench.io.params import ProteoBenchParameters, load_modification_dict, lookup_modification_name
 
-# Single source for modification names (#1067): the Sage parse-settings TOML.
 # ponytail: the mods section is identical in every Sage TOML, so read one copy.
-SAGE_TOML = (
-    pathlib.Path(__file__).parent.parent
-    / "parsing/io_parse_settings/Quant/lfq/DDA/ion/QExactive/parse_settings_sage.toml"
-)
-with open(SAGE_TOML, "rb") as _f:
-    MODIFICATION_DICT = tomllib.load(_f)["modifications_parser"]["modification_dict"]
-MASS_TOLERANCE = 0.001
+MODIFICATION_DICT = load_modification_dict("Quant/lfq/DDA/ion/QExactive/parse_settings_sage.toml")
 
 # Sage uses "[" for N-terminal and "]" for C-terminal modifications
 RESIDUE_MAP = {"[": "Protein N-term", "]": "Protein C-term", "^": "N-term", "$": "C-term"}
 
 
 def _lookup_mod_name(mass: float) -> str:
-    """Look up a modification name by mass shift, matching each TOML key at its written precision."""
-    for key, name in MODIFICATION_DICT.items():
-        decimals = len(key.partition(".")[2])
-        if abs(mass - float(key)) <= max(MASS_TOLERANCE, 0.5 * 10**-decimals):
-            return name
-    return str(mass)
+    """Look up a modification name by mass shift in the Sage TOML."""
+    return lookup_modification_name(mass, MODIFICATION_DICT) or str(mass)
 
 
 def _parse_static_mods(mods: dict) -> str:

@@ -61,6 +61,7 @@ normalize_dataframe_columns
 # https://github.com/bigbio/proteomics-sample-metadata/blob/master/sdrf-proteomics/assets/param2sdrf.yml
 import json
 import os
+import tomllib
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -109,6 +110,57 @@ _TOLERANCE_FIELDS = ("precursor_mass_tolerance", "fragment_mass_tolerance")
 _SEARCH_ENGINE_MAP = {
     "xtandem": "X!Tandem",
 }
+
+
+PARSE_SETTINGS_DIR = os.path.join(os.path.dirname(__file__), "..", "parsing", "io_parse_settings")
+
+
+def load_modification_dict(toml_path: str) -> dict:
+    """
+    Load the ``modification_dict`` of a parse-settings TOML (#1067).
+
+    The result-file parser and the parameter parser share one source for modification names.
+
+    Parameters
+    ----------
+    toml_path : str
+        Path relative to ``io_parse_settings``.
+
+    Returns
+    -------
+    dict
+        Mass-shift string (as the tool writes it) mapped to the modification name.
+    """
+    with open(os.path.join(PARSE_SETTINGS_DIR, toml_path), "rb") as f:
+        return tomllib.load(f)["modifications_parser"]["modification_dict"]
+
+
+def lookup_modification_name(mass: float, modification_dict: dict, tolerance: float = 0.001) -> Optional[str]:
+    """
+    Look up a modification name by mass shift.
+
+    Each key is matched at its written precision, so ``"+42"`` matches 42.0106.
+
+    Parameters
+    ----------
+    mass : float
+        The mass shift to look up.
+    modification_dict : dict
+        Mass-shift strings mapped to names, as returned by :func:`load_modification_dict`.
+    tolerance : float, optional
+        Minimum absolute tolerance in Da. Defaults to 0.001.
+
+    Returns
+    -------
+    str or None
+        The modification name, or None when no key matches.
+    """
+    for key, name in modification_dict.items():
+        key = key.strip("[]")
+        decimals = len(key.partition(".")[2])
+        if abs(mass - float(key)) <= max(tolerance, 0.5 * 10**-decimals):
+            return name
+    return None
 
 
 def _flatten_dict(val: dict) -> str:

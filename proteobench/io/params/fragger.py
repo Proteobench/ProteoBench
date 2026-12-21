@@ -18,7 +18,7 @@ from typing import List
 
 import pandas as pd
 
-from proteobench.io.params import ProteoBenchParameters
+from proteobench.io.params import ProteoBenchParameters, load_modification_dict, lookup_modification_name
 
 logger = logging.getLogger(__name__)
 
@@ -26,29 +26,14 @@ Parameter = namedtuple("Parameter", ["name", "value", "comment"])
 
 VERSION_NO_PATTERN = r"MSFragger-(.+)\.jar"
 
-# Common mass shifts mapped to modification names (ProForma notation)
-MASS_TO_MOD = {
-    57.02146: "Carbamidomethyl",
-    15.9949: "Oxidation",
-    42.0106: "Acetyl",
-    79.96633: "Phospho",
-    114.04293: "GG",
-    -17.0265: "Pyro-glu",
-    -18.0106: "Pyro-glu",
-    4.025107: "Label:2H(4)",
-    6.020129: "Label:13C(6)",
-    8.014199: "Label:13C(6)15N(2)",
-    10.008269: "Label:13C(6)15N(4)",
-}
+# ponytail: the mods section is identical in every FragPipe TOML, so read one copy.
+MODIFICATION_DICT = load_modification_dict("Quant/lfq/DDA/ion/QExactive/parse_settings_fragpipe.toml")
 MASS_TOLERANCE = 0.001
 
 
 def _lookup_mod_name(mass: float) -> str | None:
-    """Look up a modification name by mass shift within tolerance."""
-    for ref_mass, name in MASS_TO_MOD.items():
-        if abs(mass - ref_mass) < MASS_TOLERANCE:
-            return name
-    return None
+    """Look up a modification name by mass shift in the FragPipe TOML."""
+    return lookup_modification_name(mass, MODIFICATION_DICT, MASS_TOLERANCE)
 
 
 def _parse_fixed_mods(raw: str) -> str:

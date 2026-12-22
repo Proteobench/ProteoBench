@@ -11,57 +11,77 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from proteobench.io.params import ProteoBenchParameters
+from proteobench.io.params import ProteoBenchParameters, format_modification, load_modification_dict
 
 logger = logging.getLogger()
 
-# Fallback mapping for modifications without parenthesized residue specifiers
-MODIFICATION_MAPPING = {
-    "Cys-Cys": "C[Disulfide]",
-    "Cysteinyl": "C[Cysteinyl]",
-    "Cysteinyl - carbamidomethyl": "C[Cysteinyl + Carbamidomethyl]",
-}
+MODIFICATION_DICT = load_modification_dict("Quant/lfq/DDA/ion/QExactive/parse_settings_maxquant.toml")
+# Residue of modifications that MaxQuant names without a ``(residues)`` suffix
+DEFAULT_RESIDUE = {"Disulfide": "C", "Cysteinyl": "C", "Cysteinyl + Carbamidomethyl": "C"}
 
 
-def _homogenize_mod(mod_str: str) -> str:
+def _homogenize_mod(mod_str: str, modification_dict: dict | None = None) -> str:
     """Convert MaxQuant modification format to ProForma-like notation.
 
     MaxQuant format: ``{modname} ({residues})``
     where residues can be single letters (``M``), multi-letter (``STY`` - one per letter),
     or terminal qualifiers (``N-term``, ``Protein N-term``, ``C-term``, ``Protein C-term``).
+    The name is looked up as ``({mod_str})`` in the parse-settings ``modification_dict``,
+    so it matches the name the result parser gives the same modification.
 
-    Examples:
-        ``Carbamidomethyl (C)`` -> ``C[Carbamidomethyl]``
-        ``Phospho (STY)`` -> ``S[Phospho], T[Phospho], Y[Phospho]``
-        ``Acetyl (Protein N-term)`` -> ``Protein N-term[Acetyl]``
+    Parameters
+    ----------
+    mod_str : str
+        The MaxQuant modification, e.g. ``Oxidation (M)``.
+    modification_dict : dict, optional
+        Tag to name mapping. Defaults to the MaxQuant parse-settings mapping.
+
+    Returns
+    -------
+    str
+        The modification in ProForma-like notation, one entry per residue.
+
+    Examples
+    --------
+    ``Carbamidomethyl (C)`` -> ``C[Carbamidomethyl]``
+    ``Phospho (STY)`` -> ``S[Phospho], T[Phospho], Y[Phospho]``
+    ``Acetyl (Protein N-term)`` -> ``Protein N-term[Acetyl]``
     """
+    if modification_dict is None:
+        modification_dict = MODIFICATION_DICT
     mod_str = mod_str.strip()
+    known = modification_dict.get(f"({mod_str.lower()})")
     # Find the last parenthesized group as the residue specifier
     idx = mod_str.rfind("(")
     if idx == -1:
-        return MODIFICATION_MAPPING.get(mod_str, mod_str)
-    name = mod_str[:idx].strip()
+        name = known or mod_str
+        residue = DEFAULT_RESIDUE.get(name)
+        return f"{residue}[{name}]" if residue else name
+    name = known or mod_str[:idx].strip()
     residues = mod_str[idx + 1 :].rstrip(")").strip()
-    # Terminal qualifiers
-    lower = residues.lower()
-    if "n-term" in lower or "c-term" in lower:
-        return f"{residues}[{name}]"
-    # Amino acid residues: expand each letter
-    parts = [f"{aa}[{name}]" for aa in residues]
-    return ", ".join(parts)
+    return format_modification(residues, name)
 
 
-def _homogenize_mods(raw_mods: str, sep: str = ",") -> str:
-    """Parse and homogenize a separator-delimited modification string."""
+def _homogenize_mods(raw_mods: str, sep: str = ",", modification_dict: dict | None = None) -> str:
+    """Parse and homogenize a separator-delimited modification string.
+
+    Parameters
+    ----------
+    raw_mods : str
+        Modifications in MaxQuant format, separated by ``sep``.
+    sep : str, optional
+        The separator between modifications.
+    modification_dict : dict, optional
+        Tag to name mapping, passed to :func:`_homogenize_mod`.
+
+    Returns
+    -------
+    str
+        The comma-separated modifications in ProForma-like notation.
+    """
     if not raw_mods or not raw_mods.strip():
         return ""
-    mapped = []
-    for mod in raw_mods.split(sep):
-        mod = mod.strip()
-        if not mod:
-            continue
-        mapped.append(_homogenize_mod(mod))
-    return ", ".join(mapped)
+    return ", ".join(_homogenize_mod(mod, modification_dict) for mod in raw_mods.split(sep) if mod.strip())
 
 
 def extend_tuple(t, target_length: int):

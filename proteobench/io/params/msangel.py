@@ -18,7 +18,7 @@ from typing import Union
 
 import pandas as pd
 
-from proteobench.io.params import ProteoBenchParameters
+from proteobench.io.params import ProteoBenchParameters, format_modification
 from proteobench.io.params.maxquant import _homogenize_mods
 
 
@@ -58,7 +58,7 @@ def _homogenize_mod_xtandem(mod_str: str) -> str:
     elif "c-term" in lower:
         return f"C-term[{name}]"
     else:
-        return f"{residue_part.upper()}[{name}]"
+        return format_modification(residue_part.upper(), name)
 
 
 # Mapping from Mascot enzyme name strings to canonical ProteoBench names.

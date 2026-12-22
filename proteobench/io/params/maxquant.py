@@ -5,6 +5,7 @@ from __future__ import annotations
 import collections
 import logging
 import os
+import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -59,6 +60,7 @@ def _homogenize_mod(mod_str: str, modification_dict: dict | None = None) -> str:
         return f"{residue}[{name}]" if residue else name
     name = known or mod_str[:idx].strip()
     residues = mod_str[idx + 1 :].rstrip(")").strip()
+    residues = re.sub(r"^Any ([NC]-term)", r"\1", residues)
     return format_modification(residues, name)
 
 

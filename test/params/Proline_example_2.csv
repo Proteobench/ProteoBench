@@ -15,7 +15,7 @@ allowed_miscleavages,2
 min_peptide_length,7
 max_peptide_length,
 fixed_mods,C[Carbamidomethyl]
-variable_mods,"Protein N-term[Acetyl], Any N-term Q[Gln->pyro-Glu], Any N-term C[Ammonia-loss], Any N-term E[Glu->pyro-Glu], M[Oxidation]"
+variable_mods,"Protein N-term[Acetyl], N-term Q[Gln->pyro-Glu], N-term C[Ammonia-loss], N-term E[Glu->pyro-Glu], M[Oxidation]"
 max_mods,
 min_precursor_charge,1
 max_precursor_charge,4

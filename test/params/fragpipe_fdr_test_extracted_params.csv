@@ -22,6 +22,8 @@ max_precursor_charge,
 quantification_method,
 protein_inference,ProteinProphet: --maxppmdiff 2000000
 abundance_normalization_ions,No normalization
+postprocessing_performed,False
+postprocessing_description,
 min_precursor_mz,
 max_precursor_mz,5000
 min_fragment_mz,

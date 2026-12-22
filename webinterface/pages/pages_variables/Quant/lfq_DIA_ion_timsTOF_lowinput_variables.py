@@ -130,7 +130,7 @@ class VariablesDIAQuanttimsTOFLowinput:
 
     doc_url: str = "https://proteobench.readthedocs.io/en/latest/modules/dia/dia-ion-timstof-lowinput/"
     raw_data_url: str = (
-        "https://proteobench.cubimed.rub.de/raws/DIA-timstof-lowinput/all_data_LFQ_Quant_DIA_timsTOF_lowinput.tar.gz"
+        "https://proteobench.cubimed.rub.de/raws/DIA-timstof-lowinput/all_data_LFQ_Quant_DIA_timstof_lowinput.tar.gz"
     )
 
     title: str = "DIA Precursor quantification - timsTOF (low-input)"

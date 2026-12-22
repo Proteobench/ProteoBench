@@ -1,5 +1,5 @@
 The raw files used for this module were acquired on a timsTOF Ultra 2 (Bruker). They can be downloaded from the
-proteomeXchange repository TODO or you can download them from the ProteoBench server here: https://proteobench.cubimed.rub.de/raws/DIA-timsTOF-lowinput/
+proteomeXchange repository TODO or you can download them from the ProteoBench server here: https://proteobench.cubimed.rub.de/raws/DIA-timstof-lowinput/
 
 **It is imperative not to rename the files once downloaded!**
 

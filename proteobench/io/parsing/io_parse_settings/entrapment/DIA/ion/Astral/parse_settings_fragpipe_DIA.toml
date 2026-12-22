@@ -1,26 +1,35 @@
+# Reads FragDIA's combined_precursor.tsv from the dia-quant-output folder (FragPipe 25 and later).
+# The loader (_load_fragpipe) drops decoy rows. FragDIA writes modifications as UniMod tags, as DIA-NN does
+# (C(UniMod:4), M(UniMod:35), n(UniMod:1) for the N-terminus), or as a mass (S[+100.0000]) when a modification
+# has no UniMod accession. [modifications_parser] reads both, as in the FragPipe DIA quant TOMLs.
+# The global precursor q-value is the reported FDR this module tests.
 [mapper]
 "Modified Sequence" = "Sequence"
-"Protein" = "Protein Group"
-"Charge" = "Charge"
 "Peptide Sequence" = "Peptide"
-"Qvalue" = "Q-Value"
-"Expectation" = "Expectation"
+"Charge" = "Charge"
+"Global Precursor Q Value" = "Q-Value"
+"Protein" = "Proteins" # The loader appends "Mapped Proteins" to "Protein"
 
+# Same names as the FragPipe DIA quant TOMLs. The entrapment mapping only holds methionine oxidation
+# and cysteine carbamidomethylation; any other modification (named here, or kept as an unnamed UniMod
+# tag such as [(unimod:21)] or a mass such as [+100.0000]) is rejected with an EntrapmentError when the
+# mapping is applied, as for DIA-NN.
 [modifications_parser]
 "parse_column" = "Sequence"
 "before_aa" = false
 "isalpha" = true
 "isupper" = true
-"pattern" = "\\(([^()]*)\\)"
+"pattern" = "\\(([^()]*)\\)|(?<=\\[)[^\\[\\]]+(?=\\])"
 "modification_dict" = {"(unimod:35)" = "Oxidation", "(unimod:1)" = "Acetyl", "(unimod:4)" = "Carbamidomethyl"}
 
 [general]
+"contaminant_flag" = "Cont_"
 "decoy_flag" = true
 
 [run_mapper]
 
 [upload_info]
-"datapoint_file" = "ion.tsv"
-"datapoint_file_description" = "Upload the FragPipe `ion.tsv` file from the search output folder."
+"datapoint_file" = "combined_precursor.tsv"
+"datapoint_file_description" = "Upload the `combined_precursor.tsv` file from the `dia-quant-output` folder of a FragPipe DIA search quantified by FragDIA (FragPipe 25 and later). Search the ProteoBench entrapment peptide FASTA with decoys that reverse each entry except its C-terminal residue (not decoys from FragPipe's 'Add decoys'; see the documentation), with enzyme `nocleavage`, without N-terminal methionine clipping or protein N-terminal acetylation, and with only methionine oxidation and cysteine carbamidomethylation. Filter at 1% global precursor FDR (FragDIA precursor q-value 0.01, peptide and protein q-values 1); the `Global Precursor Q Value` is benchmarked."
 "params_file" = "fragpipe.workflow"
-"params_file_description" = "Upload the FragPipe workflow file (`.workflow`)."
+"params_file_description" = "Upload the `fragpipe.workflow` file that FragPipe saves in the results folder."

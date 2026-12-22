@@ -1,0 +1,32 @@
+,0
+software_name,FragPipe
+software_version,25.0
+search_engine,FragDIA
+search_engine_version,0.13.0
+ident_fdr_psm,0.01
+ident_fdr_peptide,0.01
+ident_fdr_protein,0.01
+enable_match_between_runs,True
+precursor_mass_tolerance,"[-10 ppm, 10 ppm]"
+fragment_mass_tolerance,"[-20 ppm, 20 ppm]"
+enzyme,Trypsin/P
+allowed_miscleavages,1
+min_peptide_length,7
+max_peptide_length,35
+fixed_mods,C[Carbamidomethyl]
+variable_mods,"M[Oxidation], N-term[Acetyl]"
+max_mods,3
+min_precursor_charge,1
+max_precursor_charge,4
+min_precursor_mz,300
+max_precursor_mz,1800
+min_fragment_mz,
+max_fragment_mz,
+quantification_method,"FragDIA (blend), MaxLFQ"
+protein_inference,FragDIA
+abundance_normalization_ions,True
+predictors_library,FragCast (transfer learning)
+scan_window,
+postprocessing_performed,False
+postprocessing_description,
+semi_enzymatic,False

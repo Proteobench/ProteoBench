@@ -22,16 +22,31 @@ from proteobench.io.params import ProteoBenchParameters
 from proteobench.io.params.maxquant import _homogenize_mods
 
 
+# X!Tandem names -> the UniMod names Proline writes in the MSAngel results.
+XTANDEM_NAMES = {"Carbamidomethylation": "Carbamidomethyl", "Acetylation": "Acetyl"}
+
+
 def _homogenize_mod_xtandem(mod_str: str) -> str:
     """Convert MSAngel X!Tandem modification format to ProForma-like notation.
 
     Format: ``{modname} of {residue}``, e.g. ``Oxidation of M``,
-    ``Acetylation of protein N-term``.
+    ``Acetylation of protein N-term``. Names are mapped to the names in the MSAngel results.
+
+    Parameters
+    ----------
+    mod_str : str
+        The X!Tandem modification, e.g. ``Acetylation of protein N-term``.
+
+    Returns
+    -------
+    str
+        The modification in ProForma-like notation, e.g. ``Protein N-term[Acetyl]``.
     """
     mod_str = mod_str.strip()
     if " of " not in mod_str:
         return mod_str
     name, residue_part = mod_str.split(" of ", 1)
+    name = XTANDEM_NAMES.get(name, name)
     residue_part = residue_part.strip()
     lower = residue_part.lower()
     if "protein n-term" in lower:

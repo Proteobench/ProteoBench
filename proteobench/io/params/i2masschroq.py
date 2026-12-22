@@ -13,7 +13,7 @@ from proteobench.io.params import ProteoBenchParameters, load_modification_dict,
 MODIFICATION_DICT = load_modification_dict("Quant/lfq/DDA/ion/QExactive/parse_settings_i2massChroQ.toml")
 
 # X!Tandem "quick" options are flags, not mass shifts, so they stay here.
-QUICK_MODS = {"Acetyl(N-term)": "N-term[Acetyl]", "Pyrolidone(N-term)": "N-term[Pyrolidone]"}
+QUICK_MODS = {"Acetyl(N-term)": "Protein N-term[Acetyl]", "Pyrolidone(N-term)": "N-term[Pyrolidone]"}
 
 
 def _homogenize_mods(raw_mods: str, sep: str = ";") -> str:

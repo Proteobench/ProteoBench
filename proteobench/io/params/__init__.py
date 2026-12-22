@@ -163,6 +163,10 @@ _INT_FIELDS = (
 DENOVO_PARAMS_JSON = os.path.join(os.path.dirname(__file__), "json", "denovo", "denovo_DDA_HCD.json")
 
 
+#: Directory of the parameter field templates; module classes set ``PARAMS_JSON`` relative to it.
+PARAMS_JSON_DIR = os.path.join(os.path.dirname(__file__), "json")
+
+
 @dataclass
 class ProteoBenchParameters:
     """

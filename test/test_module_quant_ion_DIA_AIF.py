@@ -16,7 +16,6 @@ TESTDATA_FILES = {
     "MaxQuant": os.path.join(TESTDATA_DIR, "MaxDIA_sample_test.txt"),
     "FragPipe (DIA-NN quant)": os.path.join(TESTDATA_DIR, "MSFraggerDIA_sample_test.tsv"),
     "Spectronaut": os.path.join(TESTDATA_DIR, "Spectronaut_test_sample_default_PG.tsv"),
-    "FragPipe": os.path.join(TESTDATA_DIR, "Fragpipe_combined_ion.tsv"),
     "MSAID": os.path.join(TESTDATA_DIR, "MSAID_sample.tsv"),
     "MuMDIA": os.path.join(TESTDATA_DIR, "MuMDIA_0.17.0_precursors_sample.tsv"),
 }
@@ -35,13 +34,15 @@ PARSE_SETTINGS_DIR = os.path.abspath(
         "AIF",
     )
 )
+# "FragPipe" reads FragDIA's combined_precursor.tsv. No FragDIA run of the AIF data exists, so
+# test_parse_fragpipe_dia.py tests it in every DIA module (AIF included) on the DIA Astral sample with
+# its runs renamed, and checks that IonQuant's combined_ion.tsv (Fragpipe_combined_ion.tsv) is rejected.
 TESTED_SOFTWARE_TOOLS = (
     "DIA-NN",
     "AlphaDIA",
     "MaxQuant",
     "FragPipe (DIA-NN quant)",
     "Spectronaut",
-    "FragPipe",
     "MSAID",
     "MuMDIA",
 )

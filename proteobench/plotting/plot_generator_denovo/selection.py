@@ -22,6 +22,7 @@ SOFTWARE_COLORS = {
     "ContraNovo": "#882255",
     "PointNovo": "#E07030",
     "NovoB": "#4477AA",
+    "FragPipe (FragNovo)": "#FF0000",
     "Custom": "#000000",
 }
 
@@ -38,6 +39,7 @@ SOFTWARE_MARKERS = {
     "ContraNovo": "hexagon",
     "PointNovo": "triangle-left",
     "NovoB": "triangle-right",
+    "FragPipe (FragNovo)": "bowtie",
     "Custom": "circle-open",
 }
 

@@ -226,6 +226,15 @@ def get_error_suggestions(exception: Exception, context: dict) -> tuple:
         suggestions.append("Check the module documentation for the expected raw file names")
         suggestions.append("Verify you are using the correct module for your instrument type")
 
+    # FragPipe in a DIA module: only FragDIA's combined_precursor.tsv has this column
+    elif "Global Precursor Q Value" in error_str and context.get("input_format") == "FragPipe":
+        friendly = "This module reads FragDIA's combined_precursor.tsv (FragPipe 25 and later), not combined_ion.tsv"
+        suggestions.append("Upload combined_precursor.tsv from the dia-quant-output folder of the FragPipe results")
+        suggestions.append(
+            "If DIA-NN quantified the run in FragPipe, select 'FragPipe (DIA-NN quant)' and upload its report.tsv "
+            "or report.parquet"
+        )
+
     # Invalid input format - user selected a tool but uploaded a file from a different tool
     elif "Invalid input format" in error_str:
         friendly = "The uploaded file format doesn't match the selected software tool"

@@ -1,0 +1,38 @@
+# FragNovo (FragPipe 25 and later): the <run>.denovo.tsv file in the FragNovo folder of the FragPipe results.
+# The loader (parse_denovo._load_fragnovo) keeps the top-ranked candidate of each spectrum and turns
+# AA_post_score into one score per scored position.
+[mapper]
+"spectrum_id" = "spectrum_id"
+"prediction" = "sequence"
+"score" = "score"
+"AA_post_score" = "aa_scores"
+
+# spectrum_id is the spectrum title of the module's MGF, "controllerType=0 controllerNumber=1 scan=N", or "index=N"
+# when the MGF was converted to mzML with msconvert. In the module MGF every scan number equals the
+# 0-based position of its spectrum, so both forms identify the same ground-truth spectrum.
+[spectrum_id_mapper]
+"pattern" = "(?:scan|index)=(\\d+)"
+
+# FragNovo writes modifications as mass deltas after the residue, and N-terminal ones as n[mass]
+# before the first residue. Replaced in this order, so the carbamylation plus ammonia loss spellings come first.
+# Fine-tuned FragNovo (FragPipe's de novo transfer-learning workflow, trained on PSMs of a search with this
+# modification as MSFragger variable modification 25.980265) writes it as one token, n[25.9803]; an unmapped
+# token makes the prediction unparsable, and the parser then drops it as if FragNovo had predicted nothing.
+[sequence_mapper]
+[sequence_mapper.replacement_dict]
+"n[25.9803]" = "[Formula:H-2C1O1]-"
+"n[43.0058]n[-17.0265]" = "[Formula:H-2C1O1]-"
+"n[-17.0265]n[43.0058]" = "[Formula:H-2C1O1]-"
+"n[42.0106]" = "[UNIMOD:1]-"
+"n[43.0058]" = "[UNIMOD:5]-"
+"n[-17.0265]" = "[UNIMOD:385]-"
+"C[57.0215]" = "C[UNIMOD:4]"
+"M[15.9949]" = "M[UNIMOD:35]"
+"N[0.9840]" = "N[UNIMOD:7]"
+"Q[0.9840]" = "Q[UNIMOD:7]"
+
+[upload_info]
+"datapoint_file" = "<run>.denovo.tsv"
+"datapoint_file_description" = "Upload the FragNovo prediction file `<run>.denovo.tsv` from the `FragNovo` folder of the FragPipe results (FragPipe 25 and later, with FragNovo enabled). FragNovo writes up to five candidates per spectrum; ProteoBench evaluates the top-ranked one (`candidate_rank` 1). With MSFragger turned off, FragPipe 25.0 runs FragNovo correctly only on mzML files, so first convert the module's MGF file to mzML (for example with msconvert, which keeps the spectrum order) and load that mzML file in FragPipe. The `spectrum_id` column must then carry either the MGF title (`controllerType=0 controllerNumber=1 scan=N`) or the 0-based spectrum position (`index=N`); both identify the same spectrum in the module's MGF."
+"params_file" = "fragpipe.workflow"
+"params_file_description" = "Upload the `fragpipe.workflow` file that FragPipe saves in the results folder. The FragPipe and FragNovo versions and the FragNovo settings (model, precursor mass tolerance and isotope error range) are read from it."

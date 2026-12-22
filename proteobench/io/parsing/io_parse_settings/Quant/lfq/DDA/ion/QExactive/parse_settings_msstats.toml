@@ -28,6 +28,15 @@
 "_HUMAN" = "HUMAN"
 
 
+[modifications_parser]
+# OpenMS writes UniMod names after the residue: C(Carbamidomethyl), M(Oxidation); N-terminal as .(Acetyl)PEPTIDE
+"parse_column" = "Modified sequence"
+"before_aa" = false
+"isalpha" = true
+"isupper" = true
+"pattern" = "\\([^()]*\\)|\\([^()]*\\([^()]*\\)[^()]*\\)"
+"modification_dict" = {"(carbamidomethyl)" = "Carbamidomethyl", "(oxidation)" = "Oxidation", "(acetyl)" = "Acetyl", "(phospho)" = "Phospho", "(deamidated)" = "Deamidated", "(gln->pyro-glu)" = "Gln->pyro-Glu", "(glu->pyro-glu)" = "Glu->pyro-Glu"}
+
 [general]
 "contaminant_flag" = "Cont_"
 "decoy_flag" = false

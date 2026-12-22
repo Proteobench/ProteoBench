@@ -1020,14 +1020,9 @@ def _load_quantms(input_csv: str) -> pd.DataFrame:
         The loaded dataframe.
     """
     input_data_frame = pd.read_csv(input_csv, low_memory=False)
-    input_data_frame = input_data_frame.assign(
-        proforma=input_data_frame["PeptideSequence"].str.replace(
-            r"\(([^)]+)\)",
-            r"",
-            regex=True,
-        ),
+    input_data_frame["Sequence"] = input_data_frame["PeptideSequence"].str.replace(
+        r"\((?:[^()]|\([^()]*\))*\)|\.", "", regex=True
     )
-    input_data_frame["Sequence"] = input_data_frame["PeptideSequence"].str.replace(r"\(([^)]+)\)", r"", regex=True)
     return input_data_frame
 
 

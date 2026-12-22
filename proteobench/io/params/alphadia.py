@@ -58,7 +58,12 @@ def clean_line(line: str) -> str:
 
 
 # AlphaDIA (alphabase) terminus names
-TERMINUS = {"Any_N-term": "N-term", "Any_C-term": "C-term", "Protein_N-term": "Protein N-term", "Protein_C-term": "Protein C-term"}
+TERMINUS = {
+    "Any_N-term": "N-term",
+    "Any_C-term": "C-term",
+    "Protein_N-term": "Protein N-term",
+    "Protein_C-term": "Protein C-term",
+}
 
 
 def homogenize_modification_string(mod_string: str) -> str:
@@ -87,7 +92,7 @@ def homogenize_modification_string(mod_string: str) -> str:
             continue
         name, site = mod.split("@", 1)
         residue, _, terminus = site.rpartition("^")
-        terminus = TERMINUS.get(terminus, terminus.replace("_", " "))
+        terminus = TERMINUS.get(terminus.replace(" ", "_"), terminus.replace("_", " "))
         mods.append(f"{terminus} {residue}[{name}]" if residue else f"{terminus}[{name}]")
     return ", ".join(mods)
 

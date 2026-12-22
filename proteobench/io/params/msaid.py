@@ -60,8 +60,12 @@ def extract_params(
     parameters["allowed_miscleavages"] = int(params_dict["Max. Missed Cleavage Sites"])
     parameters["min_peptide_length"] = int(params_dict["Min. Peptide Length"])
     parameters["max_peptide_length"] = int(params_dict["Max. Peptide Length"])
-    parameters["fixed_mods"] = _homogenize_mods(params_dict["Static Modifications"], modification_dict=MODIFICATION_DICT)
-    parameters["variable_mods"] = _homogenize_mods(params_dict["Variable Modifications"], modification_dict=MODIFICATION_DICT)
+    parameters["fixed_mods"] = _homogenize_mods(
+        params_dict["Static Modifications"], modification_dict=MODIFICATION_DICT
+    )
+    parameters["variable_mods"] = _homogenize_mods(
+        params_dict["Variable Modifications"], modification_dict=MODIFICATION_DICT
+    )
     parameters["max_mods"] = int(params_dict["Maximum Number of Modifications"])
     parameters["min_precursor_charge"] = int(params_dict["Min. Peptide Charge"])
     parameters["max_precursor_charge"] = int(params_dict["Max. Peptide Charge"])

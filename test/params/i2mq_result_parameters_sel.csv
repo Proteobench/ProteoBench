@@ -15,7 +15,7 @@ allowed_miscleavages,2
 min_peptide_length,
 max_peptide_length,
 fixed_mods,C[Carbamidomethyl]
-variable_mods,"M[Oxidation], Protein N-term[Acetyl], N-term[Pyrolidone]"
+variable_mods,"M[Oxidation], Protein N-term[Acetyl], N-term[Pyro-glu]"
 max_mods,
 min_precursor_charge,
 max_precursor_charge,4

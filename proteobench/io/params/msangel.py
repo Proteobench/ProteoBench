@@ -22,15 +22,33 @@ from proteobench.io.params import ProteoBenchParameters, format_modification
 from proteobench.io.params.maxquant import _homogenize_mods
 
 
-# X!Tandem names -> the UniMod names Proline writes in the MSAngel results.
-XTANDEM_NAMES = {"Carbamidomethylation": "Carbamidomethyl", "Acetylation": "Acetyl"}
+# X!Tandem (compomics) names -> the UniMod names Proline writes in the MSAngel results.
+XTANDEM_NAMES = {
+    "Carbamidomethylation": "Carbamidomethyl",
+    "Acetylation": "Acetyl",
+    "Phosphorylation": "Phospho",
+    "Deamidation": "Deamidated",
+    "Methylation": "Methyl",
+    "Dimethylation": "Dimethyl",
+    "Trimethylation": "Trimethyl",
+    "Amidation": "Amidated",
+    "Carbamilation": "Carbamyl",
+}
+# compomics names pyro-glu "Pyrolidone from X", without the " of " site part.
+XTANDEM_PYROLIDONE = {
+    "Pyrolidone from Q": "N-term Q[Gln->pyro-Glu]",
+    "Pyrolidone from E": "N-term E[Glu->pyro-Glu]",
+    "Pyrolidone from carbamidomethylated C": "N-term C[Ammonia-loss]",
+}
+# "(protein|peptide) N-term [residue]"
+XTANDEM_TERMINUS = re.compile(r"^(?:(?P<protein>protein)|peptide)?\s*(?P<end>[NC])-term(?:\s+(?P<residue>\S+))?$", re.I)
 
 
 def _homogenize_mod_xtandem(mod_str: str) -> str:
     """Convert MSAngel X!Tandem modification format to ProForma-like notation.
 
-    Format: ``{modname} of {residue}``, e.g. ``Oxidation of M``,
-    ``Acetylation of protein N-term``. Names are mapped to the names in the MSAngel results.
+    Format: ``{modname} of {residue}``, e.g. ``Oxidation of M``, ``Acetylation of protein N-term``,
+    ``Homoserine of peptide C-term M``. Names are mapped to the names in the MSAngel results.
 
     Parameters
     ----------
@@ -43,22 +61,19 @@ def _homogenize_mod_xtandem(mod_str: str) -> str:
         The modification in ProForma-like notation, e.g. ``Protein N-term[Acetyl]``.
     """
     mod_str = mod_str.strip()
+    if mod_str in XTANDEM_PYROLIDONE:
+        return XTANDEM_PYROLIDONE[mod_str]
     if " of " not in mod_str:
         return mod_str
     name, residue_part = mod_str.split(" of ", 1)
     name = XTANDEM_NAMES.get(name, name)
     residue_part = residue_part.strip()
-    lower = residue_part.lower()
-    if "protein n-term" in lower:
-        return f"Protein N-term[{name}]"
-    elif "n-term" in lower:
-        return f"N-term[{name}]"
-    elif "protein c-term" in lower:
-        return f"Protein C-term[{name}]"
-    elif "c-term" in lower:
-        return f"C-term[{name}]"
-    else:
-        return format_modification(residue_part.upper(), name)
+    terminal = XTANDEM_TERMINUS.match(residue_part)
+    if terminal:
+        site = ("Protein " if terminal["protein"] else "") + terminal["end"].upper() + "-term"
+        residue = terminal["residue"]
+        return f"{site} {residue.upper()}[{name}]" if residue else f"{site}[{name}]"
+    return format_modification(residue_part.replace(",", "").replace(" ", "").upper(), name)
 
 
 # Mapping from Mascot enzyme name strings to canonical ProteoBench names.
@@ -257,13 +272,15 @@ def extract_params_xtandem_specific(search_params: list, input_params: ProteoBen
                 "algorithmParameters"
             ].items():
                 if value["type"] == "com.compomics.util.parameters.identification.tool_specific.XtandemParameters":
-                    # proteinQuickAcetyl is protein N-terminal acetylation; skip it if already declared
-                    if value["data"]["proteinQuickAcetyl"] == True and "Protein N-term[Acetyl]" not in (
-                        input_params.variable_mods or ""
-                    ):
-                        input_params.variable_mods = input_params.variable_mods + ", Protein N-term[Acetyl]"
+                    # proteinQuickAcetyl is protein N-terminal acetylation; quickPyrolidone is pyro-glu from
+                    # peptide N-terminal Q and E, named as in the MSAngel results. Skip mods already declared.
+                    mods = [m for m in (input_params.variable_mods or "").split(", ") if m]
+                    hidden = []
+                    if value["data"]["proteinQuickAcetyl"] == True:
+                        hidden.append("Protein N-term[Acetyl]")
                     if value["data"]["quickPyrolidone"] == True:
-                        input_params.variable_mods = input_params.variable_mods + ", N-term[Pyrolidone]"
+                        hidden += ["N-term Q[Gln->pyro-Glu]", "N-term E[Glu->pyro-Glu]"]
+                    input_params.variable_mods = ", ".join(mods + [m for m in hidden if m not in mods])
 
         if "validationConfig" in each_search_params:
             input_params.ident_fdr_psm = each_search_params["validationConfig"]["psmExpectedFdr"] / 100

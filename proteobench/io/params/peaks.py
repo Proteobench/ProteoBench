@@ -10,7 +10,12 @@ from typing import List, Optional
 import pandas as pd
 import yaml
 
-from proteobench.io.params import ProteoBenchParameters, load_modification_dict, lookup_modification_name
+from proteobench.io.params import (
+    ProteoBenchParameters,
+    format_modification,
+    load_modification_dict,
+    lookup_modification_name,
+)
 
 MODIFICATION_DICT = load_modification_dict("Quant/lfq/DDA/ion/QExactive/parse_settings_peaks.toml")
 
@@ -44,11 +49,13 @@ def map_modification(mod: str) -> str:
         return mod
     name = MODIFICATION_DICT.get(match["name"])
     if name is None and match["mass"]:
-        name = lookup_modification_name(float(match["mass"]), MODIFICATION_DICT)
+        # PEAKS writes few decimals (-17.03), so match at the written precision
+        decimals = len(match["mass"].partition(".")[2])
+        name = lookup_modification_name(float(match["mass"]), MODIFICATION_DICT, tolerance=0.5 * 10**-decimals)
     if name is None:
         return mod
     residue = match["residue"] or DEFAULT_RESIDUE.get(name, "")
-    return f"{residue}[{name}]"
+    return format_modification(residue, name)
 
 
 def clean_text(text: str) -> str:

@@ -26,7 +26,8 @@ Multiple modifications are separated by `, ` (comma-space).
 | `Oxidation (M)` | `M[Oxidation]` |
 | `Phospho (STY)` | `S[Phospho], T[Phospho], Y[Phospho]` |
 | `Acetyl (Protein N-term)` | `Protein N-term[Acetyl]` |
-| `Acetyl (N-term)` | `N-term[Acetyl]` |
+| `Acetyl (N-term)`, `Acetyl (Any N-term)` | `N-term[Acetyl]` |
+| `Gln->pyro-Glu (Any N-term Q)`, `Gln->pyro-Glu@Q^Any_N-term` | `N-term Q[Gln->pyro-Glu]` |
 | `57.02146@C` | `C[Carbamidomethyl]` |
 | `Oxidation on M` | `M[Oxidation]` |
 | `Oxidation of M` | `M[Oxidation]` |
@@ -40,6 +41,30 @@ Multiple modifications are separated by `, ` (comma-space).
 | `C-term` | Peptide C-terminus, or when no distinction is made |
 | `Protein N-term` | Protein N-terminus |
 | `Protein C-term` | Protein C-terminus |
+
+A modification on a specific residue at a terminus is written `N-term Q[Gln->pyro-Glu]`.
+
+### Modification names come from the parse-settings TOML
+
+Use the same names as the result parser, so a parameter file and its results name a modification
+the same way. The result parser names modifications with the `[modifications_parser]`
+`modification_dict` of the tool's parse-settings TOML; the parameter parser reads that dict too,
+with the helpers in `proteobench/io/params/__init__.py`:
+
+```python
+from proteobench.io.params import format_modification, load_modification_dict, lookup_modification_name
+
+MODIFICATION_DICT = load_modification_dict("Quant/lfq/DDA/ion/QExactive/parse_settings_<tool>.toml")
+
+name = lookup_modification_name(57.021464, MODIFICATION_DICT, residue="C")  # mass-keyed dicts
+format_modification("STY", "Phospho")  # "S[Phospho], T[Phospho], Y[Phospho]"
+```
+
+Names are UniMod-style and shared across tools.
+`lookup_modification_name` matches each key at its written precision (minimum 0.001 Da, at most
+0.02 Da) and returns the closest key; a residue-specific key such as `"-17.026548@C"` wins when the
+residue matches. Only keep a small dict in the parser for names that never appear in the results
+(e.g. MSAID, X!Tandem's compomics names, the X!Tandem "quick" options).
 
 ### Choosing a homogenization approach
 
@@ -56,13 +81,16 @@ params.variable_mods = _homogenize_mods(raw_variable_mods_string)
 ```
 
 Multi-letter residues like `STY` are expanded to one entry per amino acid, and terminal qualifiers
-(`N-term`, `Protein N-term`, etc.) are recognized automatically. A small `MODIFICATION_MAPPING`
-fallback dict handles edge cases without parentheses (e.g. `Cys-Cys`). The default separator is
-`,`; pass `sep="; "` for tools using semicolons.
+(`N-term`, `Protein N-term`, etc.) are recognized automatically; Proline's `Any N-term`/`Any C-term`
+become `N-term`/`C-term`. The name is looked up as `(<raw mod, lowercased>)` in the MaxQuant TOML's
+`modification_dict`; pass `modification_dict=` to use another tool's (Spectronaut and MSAID do).
+Modifications without a residue suffix get one from `DEFAULT_RESIDUE` (`Cys-Cys` → `C[Disulfide]`).
+The default separator is `,`; pass `sep="; "` for tools using semicolons.
 
 **2. MetaMorpheus-style: `ModName on Residue`** — MetaMorpheus. Use `_homogenize_mod` from
-`metamorpheus.py`, which parses `{modname} on {residue}` dynamically and detects `(Pep N-Term)` /
-`(Prot N-Term)` qualifiers automatically.
+`metamorpheus.py`. Names are looked up as `[<category>:<mod>]` in the MetaMorpheus TOML.
+Modifications that mzLib restricts to a terminus are listed in `TERMINAL_MODS`
+(`Acetylation on X` → `Protein N-term[Acetyl]`).
 
 **3. X!Tandem-style: `ModName of Residue`** — MSAngel (X!Tandem mode), WOMBAT-P.
 
@@ -72,24 +100,17 @@ from proteobench.io.params.msangel import _homogenize_mod_xtandem
 params.fixed_mods = ", ".join(_homogenize_mod_xtandem(m) for m in raw_list)
 ```
 
-**4. AlphaDIA-style: `ModName@Residue`** — AlphaDIA. Use `homogenize_modification_string()` from
-`alphadia.py`, which splits on `@` and reformats to `Residue[ModName]`.
+**4. AlphaDIA-style: `ModName@Site`** — AlphaDIA. Use `homogenize_modification_string()` from
+`alphadia.py`: `Acetyl@Protein_N-term` → `Protein N-term[Acetyl]`,
+`Gln->pyro-Glu@Q^Any_N-term` → `N-term Q[Gln->pyro-Glu]`.
 
-**5. Mass-shift based** — MSFragger/FragPipe, Sage. When the tool identifies modifications by mass
-shift rather than name, use a `MASS_TO_MOD` dictionary to look up the name by mass within a
-tolerance (typically 0.001 Da); see `fragger.py` and `sage.py`. For unknown masses, fall back to
-the mass value as the name (e.g. `K[4.025107]`).
+**5. Mass-shift based** — MSFragger/FragPipe, Sage, i2MassChroQ, PEAKS (fallback). Look the name up
+with `lookup_modification_name(mass, MODIFICATION_DICT, residue=...)` against the tool's TOML; see
+`fragger.py` and `sage.py`. For unknown masses, fall back to the mass value as the name
+(e.g. `K[4.025107]`).
 
-**6. Static mapping** — when none of the above apply (e.g. PEAKS, i2MassChroQ, AlphaPept), define a
-`MODIFICATION_MAPPING` dict in your parser module:
-
-```python
-MODIFICATION_MAPPING = {
-    "Carbamidomethylation (+57.02)": "C[Carbamidomethyl]",
-    "Oxidation (M) (+15.99)": "M[Oxidation]",
-}
-params.fixed_mods = ", ".join(MODIFICATION_MAPPING.get(m, m) for m in raw_list)
-```
+**6. Codes** — AlphaPept names a modification by its code prefix (`ox` in `oxM`), looked up in the
+AlphaPept TOML; PEAKS looks names up first by PEAKS name, then by mass.
 
 ## Enzyme names
 
@@ -149,7 +170,8 @@ like `"not specified"`, `"N/A"`, `"None"`, and `""` with proper `None`/`NaN` val
 
 1. Create `proteobench/io/params/<toolname>.py`.
 2. Implement `extract_params()` returning a `ProteoBenchParameters` object.
-3. Homogenize modifications using one of the approaches above (or a new one).
+3. Homogenize modifications using one of the approaches above, taking names from the tool's
+   parse-settings TOML `modification_dict` where possible.
 4. Format tolerances as `[-value unit, value unit]`.
 5. Store FDR as a decimal (0–1).
 6. Add any new enzyme names to `_ENZYME_MAP` in `__init__.py`.

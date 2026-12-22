@@ -141,7 +141,8 @@ def lookup_modification_name(
     """
     Look up a modification name by mass shift.
 
-    Each key is matched at its written precision, so ``"+42"`` matches 42.0106.
+    Each key is matched at its written precision, capped at 0.02 Da, so ``"+42"`` matches 42.0106
+    but not Trimethyl (42.047). When several keys match, the closest one wins.
     A residue-specific key (``"-17.026548@C"``) wins over the plain mass key when ``residue`` matches.
 
     Parameters
@@ -151,7 +152,8 @@ def lookup_modification_name(
     modification_dict : dict
         Mass-shift strings mapped to names, as returned by :func:`load_modification_dict`.
     tolerance : float, optional
-        Minimum absolute tolerance in Da. Defaults to 0.001.
+        Minimum absolute tolerance in Da. Defaults to 0.001. Raise it for masses written with
+        few decimals (PEAKS writes ``-17.03``).
     residue : str, optional
         The modified residue, used to match residue-specific keys.
 
@@ -166,6 +168,7 @@ def lookup_modification_name(
         name = lookup_modification_name(mass, specific, tolerance)
         if name is not None:
             return name
+    best, best_diff = None, None
     for key, name in modification_dict.items():
         key = key.strip("[]")
         try:
@@ -173,9 +176,10 @@ def lookup_modification_name(
         except ValueError:  # non-mass keys such as PSI-MOD accessions
             continue
         decimals = len(key.partition(".")[2])
-        if abs(mass - key_mass) <= max(tolerance, 0.5 * 10**-decimals):
-            return name
-    return None
+        diff = abs(mass - key_mass)
+        if diff <= max(tolerance, min(0.5 * 10**-decimals, 0.02)) and (best_diff is None or diff < best_diff):
+            best, best_diff = name, diff
+    return best
 
 
 def format_modification(site: str, name: str) -> str:

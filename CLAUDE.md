@@ -402,7 +402,7 @@ The `denovo` profile currently runs only `run_consistency` plus a `denovo_pendin
 
 **Documented limitations (intentionally skipped checks):**
 - Full enzyme-specificity checks require reference protein sequences (not available); only internal K/R counting is done.
-- Cross-tool modification normalization is not implemented (MaxQuant uses human-readable names, DIA-NN UniMod accessions, Sage raw mass dicts); only matching human-readable names against declared mods is attempted.
+- Parameter-side modification names come from the same TOML `modification_dict` as the result-side ProForma names (#1067; helpers `load_modification_dict`, `lookup_modification_name`, `format_modification` in `io/params/__init__.py`). Tokens a TOML leaves unnamed (masses, UniMod accessions) are still skipped; only human-readable names are matched against declared mods.
 - Run-level matching (raw-file, sample, experiment) is not possible because `ProteoBenchParameters` does not expose those fields; only software identity is compared.
 
 ### Streamlit Coupling in Core Library

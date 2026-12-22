@@ -41,7 +41,7 @@ def _homogenize_mod(code: str, protein: bool = False) -> str:
     if not match:
         return code
     prefix, terminus, residue = match.groups()
-    name = MODIFICATION_DICT.get(prefix, code)
+    name = MODIFICATION_DICT.get(prefix, prefix)  # unknown prefixes stay as in the results ([p])
     if not terminus:
         return format_modification(residue, name)
     site = ("Protein " if protein else "") + ("N-term" if terminus == "<" else "C-term")

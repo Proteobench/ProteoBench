@@ -23,8 +23,12 @@ DESCRIPTIVE_TO_UNIMOD = {
     "Acetyl": "1",
 }
 # Residue for short forms (``unimod4``, ``UniMod:4``) that do not state one.
-UNIMOD_DEFAULT_RESIDUE = {"4": "C", "35": "M", "1": "N-term", "21": "STY", "121": "K"}
-SITE_MAP = {"*n": "N-term", "n": "N-term"}
+# Acetyl defaults to the protein N-term, as in the DIA-NN README example (UniMod:1,42.010565,*n).
+UNIMOD_DEFAULT_RESIDUE = {"4": "C", "35": "M", "1": "*n", "21": "STY", "121": "K"}
+# DIA-NN sites: n = peptide N-term, *n = protein N-term (DIA-NN README, --var-mod)
+SITE_MAP = {"*n": "Protein N-term", "n": "N-term"}
+# Log line form, captured by the fixed/var mod regexes: "UniMod:1 with mass delta 42.0106 at *n"
+LOG_MOD_PATTERN = re.compile(r"^(?P<name>.+?) with mass delta (?P<mass>\S+) at (?P<site>\S+)$")
 UNIMOD_PATTERN = re.compile(r"^unimod:?(\d+)(?:[/,][^/,]*[/,](?P<site>.+))?$", re.IGNORECASE)
 
 
@@ -37,8 +41,8 @@ def map_modification(mod: str) -> str:
     Parameters
     ----------
     mod : str
-        A modification as found in the DIA-NN log, e.g. ``unimod4``, ``UniMod:35/15.994915/M``
-        or ``Cysteine carbamidomethylation``.
+        A modification as found in the DIA-NN log, e.g. ``unimod4``, ``UniMod:35/15.994915/M``,
+        ``UniMod:1 with mass delta 42.0106 at *n`` or ``Cysteine carbamidomethylation``.
 
     Returns
     -------
@@ -46,12 +50,16 @@ def map_modification(mod: str) -> str:
         The mapped modification, or the input when it is not known.
     """
     mod = mod.strip()
+    log_site = None
+    log_match = LOG_MOD_PATTERN.match(mod)
+    if log_match:
+        mod, log_site = log_match["name"], log_match["site"]
     match = UNIMOD_PATTERN.match(mod)
     accession = match.group(1) if match else DESCRIPTIVE_TO_UNIMOD.get(mod)
     name = MODIFICATION_DICT.get(f"(unimod:{accession})")
     if name is None:
         return mod
-    site = match["site"] if match and match["site"] else UNIMOD_DEFAULT_RESIDUE.get(accession, "")
+    site = log_site or (match["site"] if match and match["site"] else UNIMOD_DEFAULT_RESIDUE.get(accession, ""))
     return format_modification(SITE_MAP.get(site, site), name)
 
 
@@ -74,8 +82,8 @@ cleavage_exc_regex = r"But excluding cuts at (.*)"
 missed_cleavages_regex = r"Maximum number of missed cleavages set to (\d+)"
 max_mods_regex = r"Maximum number of variable modifications set to (\d+)"
 fixed_mods_regex_1 = r"(.*) enabled as a fixed modification"
-fixed_mods_regex_2 = r"Modification (.*) with mass delta \d+\.*\d* at .+ will be considered as fixed"
-var_mods_regex = r"Modification (.*) with mass delta \d+\.*\d* at .+ will be considered as variable"
+fixed_mods_regex_2 = r"Modification (.* with mass delta \S+ at \S+) will be considered as fixed"
+var_mods_regex = r"Modification (.* with mass delta \S+ at \S+) will be considered as variable"
 quant_mode_regex = r"(.*?) quantification mode"
 protein_inference_regex = r"Implicit protein grouping: (.*);"
 normalisation_disabled_regex = r"(Normalisation disabled)"

@@ -327,10 +327,11 @@ available:
 
 - Full enzyme-specificity checks need reference protein sequences. Only internal
   K/R counting is done for the trypsin family, as a heuristic.
-- Cross-tool modification normalization is not implemented. Tools encode
-  modifications differently (human-readable names, UniMod accessions, raw mass
-  dictionaries); only matching human-readable names against the declared
-  modifications is attempted.
+- Parameter-side modification names come from the same parse-settings TOML
+  ``modification_dict`` as the result-side ProForma names, so
+  ``check_modifications`` compares like with like. Tokens a TOML leaves unnamed
+  (masses, UniMod accessions) are still skipped; only human-readable names are
+  matched against the declared modifications.
 - Run-level matching (raw file, sample, experiment) is not possible because
   ``ProteoBenchParameters`` does not expose those fields. Only software identity
   is compared in ``run_consistency``.

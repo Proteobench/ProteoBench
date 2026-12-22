@@ -319,7 +319,9 @@ def read_spectronaut_settings(
     params.allowed_miscleavages = int(extract_value(lines, "Missed Cleavages:"))
     params.max_peptide_length = int(extract_value(lines, "Max Peptide Length:"))
     params.min_peptide_length = int(extract_value(lines, "Min Peptide Length:"))
-    params.fixed_mods = _homogenize_mods(extract_value(lines, "Fixed Modifications:"), modification_dict=MODIFICATION_DICT)
+    params.fixed_mods = _homogenize_mods(
+        extract_value(lines, "Fixed Modifications:"), modification_dict=MODIFICATION_DICT
+    )
     params.variable_mods = _homogenize_mods(
         extract_value_regex(lines, "^Variable Modifications:"), modification_dict=MODIFICATION_DICT
     )

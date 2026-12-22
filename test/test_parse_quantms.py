@@ -15,6 +15,7 @@ def test_quantms_precursor_ions_keep_modifications(module_id):
                 "PEPMK",
                 ".(Acetyl)PEPC(Carbamidomethyl)K",
                 "PEPS(Label:13C(6))K",
+                "PEPTIDEK(Label:13C(6)15N(2))",
             ],
             "Charge": 2,
         }
@@ -25,4 +26,5 @@ def test_quantms_precursor_ions_keep_modifications(module_id):
         "PEPMK/2",
         "[Acetyl]-PEPC[Carbamidomethyl]K/2",
         "PEPS[(label:13c(6))]K/2",
+        "PEPTIDEK[(label:13c(6)15n(2))]/2",
     ]

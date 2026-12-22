@@ -34,8 +34,8 @@
 "before_aa" = false
 "isalpha" = true
 "isupper" = true
-"pattern" = "\\([^()]*\\)|\\([^()]*\\([^()]*\\)[^()]*\\)"
-"modification_dict" = {"(carbamidomethyl)" = "Carbamidomethyl", "(oxidation)" = "Oxidation", "(acetyl)" = "Acetyl", "(phospho)" = "Phospho", "(deamidated)" = "Deamidated", "(gln->pyro-glu)" = "Gln->pyro-Glu", "(glu->pyro-glu)" = "Glu->pyro-Glu"}
+"pattern" = "\\((?:[^()]|\\([^()]*\\))*\\)"
+"modification_dict" = {"(carbamidomethyl)" = "Carbamidomethyl", "(oxidation)" = "Oxidation", "(acetyl)" = "Acetyl", "(phospho)" = "Phospho", "(deamidated)" = "Deamidated", "(gln->pyro-glu)" = "Gln->pyro-Glu", "(glu->pyro-glu)" = "Glu->pyro-Glu", "(amidated)" = "Amidated"}
 
 [general]
 "contaminant_flag" = "Cont_"

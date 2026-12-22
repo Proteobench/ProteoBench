@@ -7,13 +7,23 @@ import pathlib
 
 import pandas as pd
 
-from proteobench.io.params import ProteoBenchParameters, load_modification_dict, lookup_modification_name
+from proteobench.io.params import (
+    ProteoBenchParameters,
+    format_modification,
+    load_modification_dict,
+    lookup_modification_name,
+)
 
 # ponytail: the mods section is identical in every i2MassChroQ TOML, so read one copy.
 MODIFICATION_DICT = load_modification_dict("Quant/lfq/DDA/ion/QExactive/parse_settings_i2massChroQ.toml")
 
 # X!Tandem "quick" options are flags, not mass shifts, so they stay here.
-QUICK_MODS = {"Acetyl(N-term)": "Protein N-term[Acetyl]", "Pyrolidone(N-term)": "N-term[Pyrolidone]"}
+# Quick pyrolidone (peptide N-terminal Q, E or carbamidomethyl-C) uses the i2MassChroQ pyro-glu name.
+QUICK_MODS = {"Acetyl(N-term)": "Protein N-term[Acetyl]", "Pyrolidone(N-term)": "N-term[Pyro-glu]"}
+# Terminus markers: X!Tandem "mass@[" is the peptide N-term; Sage "residue:mass" uses ^/$ for peptide
+# and [/] for protein termini. A residue may follow the marker (^E).
+XTANDEM_TERMINUS = {"[": "N-term", "]": "C-term", "^": "N-term", "$": "C-term"}
+SAGE_TERMINUS = {"[": "Protein N-term", "]": "Protein C-term", "^": "N-term", "$": "C-term"}
 
 
 def _homogenize_mods(raw_mods: str, sep: str = ";") -> str:
@@ -32,19 +42,27 @@ def _homogenize_mods(raw_mods: str, sep: str = ";") -> str:
         if mod in QUICK_MODS:
             mapped.append(QUICK_MODS[mod])
             continue
-        mass, residue = mod.split("@", 1) if "@" in mod else mod.split(":", 1)[::-1] if ":" in mod else (mod, "")
+        if "@" in mod:
+            mass, site = mod.split("@", 1)
+            termini = XTANDEM_TERMINUS
+        elif ":" in mod:
+            site, mass = mod.split(":", 1)
+            termini = SAGE_TERMINUS
+        else:
+            mapped.append(mod)
+            continue
+        terminus = termini.get(site[:1])
+        residue = site[1:] if terminus else site
         try:
-            name = lookup_modification_name(float(mass), MODIFICATION_DICT)
+            name = lookup_modification_name(float(mass), MODIFICATION_DICT, residue=residue or None)
         except ValueError:
             name = None
         if name is None:
             mapped.append(mod)
-        elif residue == "[":
-            mapped.append(f"N-term[{name}]")
-        elif residue.startswith("^"):
-            mapped.append(f"N-term {residue[1:]}[{name}]")
+        elif terminus:
+            mapped.append(f"{terminus} {residue}[{name}]" if residue else f"{terminus}[{name}]")
         else:
-            mapped.append(f"{residue}[{name}]")
+            mapped.append(format_modification(residue, name))
     return ", ".join(mapped)
 
 

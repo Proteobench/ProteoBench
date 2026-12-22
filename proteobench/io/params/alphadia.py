@@ -57,18 +57,38 @@ def clean_line(line: str) -> str:
     return line.strip()
 
 
+# AlphaDIA (alphabase) terminus names
+TERMINUS = {"Any_N-term": "N-term", "Any_C-term": "C-term", "Protein_N-term": "Protein N-term", "Protein_C-term": "Protein C-term"}
+
+
 def homogenize_modification_string(mod_string: str) -> str:
     """Homogenize modification strings by turning them into ProForma-like format.
-    For example, "Oxidation@M" becomes "M[Oxidation]".
+
+    AlphaDIA writes ``name@site``, where the site is a residue (``Oxidation@M``), a terminus
+    (``Acetyl@Protein_N-term``) or a residue on a terminus (``Gln->pyro-Glu@Q^Any_N-term``).
+    The names are already the UniMod names AlphaDIA writes in its results.
+
+    Parameters
+    ----------
+    mod_string : str
+        Semicolon-separated AlphaDIA modifications.
+
+    Returns
+    -------
+    str
+        The modifications in ProForma-like notation, e.g. ``M[Oxidation], Protein N-term[Acetyl]``.
     """
     mods = []
     for mod in mod_string.split(";"):
         mod = mod.strip()
-        if "@" in mod:
-            name, residue = mod.split("@", 1)
-            mods.append(f"{residue.replace('_', ' ')}[{name}]")
-        else:
-            mods.append(mod)
+        if "@" not in mod:
+            if mod:
+                mods.append(mod)
+            continue
+        name, site = mod.split("@", 1)
+        residue, _, terminus = site.rpartition("^")
+        terminus = TERMINUS.get(terminus, terminus.replace("_", " "))
+        mods.append(f"{terminus} {residue}[{name}]" if residue else f"{terminus}[{name}]")
     return ", ".join(mods)
 
 
@@ -306,7 +326,8 @@ def clean_up_parameters(all_parameters: Dict[str, str]) -> None:
         del all_parameters[key]
 
     for key, value in all_parameters.items():
-        if isinstance(value, str):
+        # mods are already cleaned and homogenized; their ", " separators are not default/user alternatives
+        if isinstance(value, str) and key not in ("fixed_mods", "variable_mods"):
             value_list = list(set(value.split(", ")))
             if len(value_list) == 1:
                 all_parameters[key] = DEFAULT_REGEX.sub("", value_list[0])
@@ -372,11 +393,11 @@ def extract_params(
         # Rewrite modifications
         if "fixed_modifications" in cleaned_line:
             mod_value = cleaned_line.split(":", 1)[1].strip()
-            mod_value = re.sub(r"\s*\[user defined[^\]]*\]", "", mod_value, flags=re.IGNORECASE).strip()
+            mod_value = re.sub(r"\s*(\[user defined[^\]]*\]|\(default\))", "", mod_value, flags=re.IGNORECASE).strip()
             all_parameters["fixed_mods"] = homogenize_modification_string(mod_value)
         if "variable_modifications" in cleaned_line:
             mod_value = cleaned_line.split(":", 1)[1].strip()
-            mod_value = re.sub(r"\s*\[user defined[^\]]*\]", "", mod_value, flags=re.IGNORECASE).strip()
+            mod_value = re.sub(r"\s*(\[user defined[^\]]*\]|\(default\))", "", mod_value, flags=re.IGNORECASE).strip()
             all_parameters["variable_mods"] = homogenize_modification_string(mod_value)
 
     # Remove raw modification keys so map_keys_to_desired_format doesn't

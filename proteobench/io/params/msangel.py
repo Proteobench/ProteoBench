@@ -257,8 +257,11 @@ def extract_params_xtandem_specific(search_params: list, input_params: ProteoBen
                 "algorithmParameters"
             ].items():
                 if value["type"] == "com.compomics.util.parameters.identification.tool_specific.XtandemParameters":
-                    if value["data"]["proteinQuickAcetyl"] == True:
-                        input_params.variable_mods = input_params.variable_mods + ", N-term[Acetyl]"
+                    # proteinQuickAcetyl is protein N-terminal acetylation; skip it if already declared
+                    if value["data"]["proteinQuickAcetyl"] == True and "Protein N-term[Acetyl]" not in (
+                        input_params.variable_mods or ""
+                    ):
+                        input_params.variable_mods = input_params.variable_mods + ", Protein N-term[Acetyl]"
                     if value["data"]["quickPyrolidone"] == True:
                         input_params.variable_mods = input_params.variable_mods + ", N-term[Pyrolidone]"
 

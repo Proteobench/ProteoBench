@@ -37,6 +37,7 @@ import pandas as pd
 from proteobench.io.params import (
     _AUTO_CALIBRATION_LABEL,
     ProteoBenchParameters,
+    format_modification,
     load_modification_dict,
     lookup_modification_name,
 )
@@ -120,21 +121,23 @@ MODIFICATION_DICT = load_modification_dict("Quant/lfq/DDA/ion/QExactive/parse_se
 MASS_TOLERANCE = 0.001
 
 
-def _lookup_mod_name(mass: float) -> str | None:
+def _lookup_mod_name(mass: float, residue: str | None = None) -> str | None:
     """
-    Look up a modification name by mass shift in the FragPipe parse-settings TOML.
+    Look up a modification name by mass shift (and residue, if given) in the FragPipe parse-settings TOML.
 
     Parameters
     ----------
     mass : float
         The mass shift.
+    residue : str, optional
+        The modified residue, to match residue-specific keys such as ``-17.026548@C``.
 
     Returns
     -------
     str or None
         The modification name, or None when no known modification has this mass.
     """
-    return lookup_modification_name(mass, MODIFICATION_DICT, MASS_TOLERANCE)
+    return lookup_modification_name(mass, MODIFICATION_DICT, MASS_TOLERANCE, residue)
 
 
 def _parse_fixed_mods(raw: str) -> str:
@@ -167,7 +170,6 @@ def _parse_fixed_mods(raw: str) -> str:
         mass = float(mass_str)
         if abs(mass) < MASS_TOLERANCE:
             continue
-        mod_name = _lookup_mod_name(mass) or mass_str.strip()
         residue_match = re.match(r"^([A-Z])\s*\(", residue_desc)
         if residue_match:
             residue = residue_match.group(1)
@@ -177,6 +179,7 @@ def _parse_fixed_mods(raw: str) -> str:
             residue = "C-term"
         else:
             residue = residue_desc
+        mod_name = _lookup_mod_name(mass, residue) or mass_str.strip()
         results.append(f"{residue}[{mod_name}]")
     return ", ".join(results)
 
@@ -218,11 +221,13 @@ def _parse_variable_mods(raw: str) -> str:
             aa_residues = re.findall(r"n([A-Z])", residue_field)
             if aa_residues:
                 for aa in aa_residues:
-                    results.append(f"N-term {aa}[{mod_name}]")
+                    results.append(f"N-term {aa}[{_lookup_mod_name(mass, aa) or mass_str}]")
             else:
                 results.append(f"N-term[{mod_name}]")
+        elif residue_field.isalpha() and residue_field.isupper():
+            results.extend(f"{aa}[{_lookup_mod_name(mass, aa) or mass_str}]" for aa in residue_field)
         else:
-            results.append(f"{residue_field}[{mod_name}]")
+            results.append(format_modification(residue_field, mod_name))
     return ", ".join(results)
 
 

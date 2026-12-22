@@ -10,32 +10,50 @@ from typing import Any, List, Optional
 import pandas as pd
 from packaging.version import Version
 
-from proteobench.io.params import ProteoBenchParameters
+from proteobench.io.params import ProteoBenchParameters, format_modification, load_modification_dict
 
-MODIFICATION_MAPPING = {
-    # Command-line short forms
-    "unimod4": "C[Carbamidomethyl]",
-    # Descriptive forms
-    "Carbamidomethyl (C)": "C[Carbamidomethyl]",
-    "Cysteine carbamidomethylation": "C[Carbamidomethyl]",
-    "Oxidation (M)": "M[Oxidation]",
-    "Acetyl": "N-term[Acetyl]",
-    # UniMod short forms (from cfg-extracted log text)
-    "UniMod:4": "C[Carbamidomethyl]",
-    "UniMod:35": "M[Oxidation]",
-    "UniMod:1": "N-term[Acetyl]",
-    "UniMod:21": "S[Phospho], T[Phospho], Y[Phospho]",
-    "UniMod:121": "K[GG]",
-    # UniMod full forms with slash separators (from command-line parsing)
-    "UniMod:35/15.994915/M": "M[Oxidation]",
-    "UniMod:1/42.010565/*n": "N-term[Acetyl]",
-    "UniMod:21/79.966331/STY": "STY[Phospho]",
-    "UniMod:121/114.042927/K": "K[GG]",
-    # UniMod full forms with comma separators (alternative notation)
-    "UniMod:1,42.010565,*n": "N-term[Acetyl]",
-    "UniMod:21,79.966331,STY": "STY[Phospho]",
-    "UniMod:121,114.042927,K": "K[GG]",
+# ponytail: the mods section is identical in every quant DIA-NN TOML, so read one copy.
+MODIFICATION_DICT = load_modification_dict("Quant/lfq/DIA/ion/Astral/parse_settings_diann.toml")
+
+# DIA-NN log wording that does not carry a UniMod accession.
+DESCRIPTIVE_TO_UNIMOD = {
+    "Carbamidomethyl (C)": "4",
+    "Cysteine carbamidomethylation": "4",
+    "Oxidation (M)": "35",
+    "Acetyl": "1",
 }
+# Residue for short forms (``unimod4``, ``UniMod:4``) that do not state one.
+UNIMOD_DEFAULT_RESIDUE = {"4": "C", "35": "M", "1": "N-term", "21": "STY", "121": "K"}
+SITE_MAP = {"*n": "N-term", "n": "N-term"}
+UNIMOD_PATTERN = re.compile(r"^unimod:?(\d+)(?:[/,][^/,]*[/,](?P<site>.+))?$", re.IGNORECASE)
+
+
+def map_modification(mod: str) -> str:
+    """
+    Map a DIA-NN modification string to ProForma-like notation.
+
+    The name comes from the DIA-NN parse-settings TOML by UniMod accession.
+
+    Parameters
+    ----------
+    mod : str
+        A modification as found in the DIA-NN log, e.g. ``unimod4``, ``UniMod:35/15.994915/M``
+        or ``Cysteine carbamidomethylation``.
+
+    Returns
+    -------
+    str
+        The mapped modification, or the input when it is not known.
+    """
+    mod = mod.strip()
+    match = UNIMOD_PATTERN.match(mod)
+    accession = match.group(1) if match else DESCRIPTIVE_TO_UNIMOD.get(mod)
+    name = MODIFICATION_DICT.get(f"(unimod:{accession})")
+    if name is None:
+        return mod
+    site = match["site"] if match and match["site"] else UNIMOD_DEFAULT_RESIDUE.get(accession, "")
+    return format_modification(SITE_MAP.get(site, site), name)
+
 
 # Regexes
 fragment_mass_tolerance_regex = r"Optimised mass accuracy: (\d*\.?\d+) ppm"
@@ -595,11 +613,7 @@ def extract_params(
         raw = parameters.get(mod_key)
         if not raw or not isinstance(raw, str):
             continue
-        mapped = []
-        for mod in raw.split(","):
-            mod = mod.strip()
-            mapped.append(MODIFICATION_MAPPING.get(mod, mod))
-        parameters[mod_key] = ", ".join(mapped)
+        parameters[mod_key] = ", ".join(map_modification(mod) for mod in raw.split(","))
 
     params = ProteoBenchParameters(**parameters, filename=json_file)
     params.fill_none()

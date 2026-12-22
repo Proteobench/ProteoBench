@@ -135,11 +135,14 @@ def load_modification_dict(toml_path: str) -> dict:
         return tomllib.load(f)["modifications_parser"]["modification_dict"]
 
 
-def lookup_modification_name(mass: float, modification_dict: dict, tolerance: float = 0.001) -> Optional[str]:
+def lookup_modification_name(
+    mass: float, modification_dict: dict, tolerance: float = 0.001, residue: Optional[str] = None
+) -> Optional[str]:
     """
     Look up a modification name by mass shift.
 
     Each key is matched at its written precision, so ``"+42"`` matches 42.0106.
+    A residue-specific key (``"-17.026548@C"``) wins over the plain mass key when ``residue`` matches.
 
     Parameters
     ----------
@@ -149,12 +152,20 @@ def lookup_modification_name(mass: float, modification_dict: dict, tolerance: fl
         Mass-shift strings mapped to names, as returned by :func:`load_modification_dict`.
     tolerance : float, optional
         Minimum absolute tolerance in Da. Defaults to 0.001.
+    residue : str, optional
+        The modified residue, used to match residue-specific keys.
 
     Returns
     -------
     str or None
         The modification name, or None when no key matches.
     """
+    if residue:
+        keys = {k.strip("[]"): v for k, v in modification_dict.items()}
+        specific = {k.rsplit("@", 1)[0]: v for k, v in keys.items() if k.endswith(f"@{residue}")}
+        name = lookup_modification_name(mass, specific, tolerance)
+        if name is not None:
+            return name
     for key, name in modification_dict.items():
         key = key.strip("[]")
         try:
@@ -165,6 +176,29 @@ def lookup_modification_name(mass: float, modification_dict: dict, tolerance: fl
         if abs(mass - key_mass) <= max(tolerance, 0.5 * 10**-decimals):
             return name
     return None
+
+
+def format_modification(site: str, name: str) -> str:
+    """
+    Format a modification as ``site[name]``, one entry per residue for multi-residue sites.
+
+    Follows the MaxQuant convention: ``STY`` + Phospho -> ``S[Phospho], T[Phospho], Y[Phospho]``.
+
+    Parameters
+    ----------
+    site : str
+        Residue letters (``M``, ``STY``) or a terminal qualifier (``N-term``).
+    name : str
+        The modification name.
+
+    Returns
+    -------
+    str
+        The formatted modification(s), comma-separated.
+    """
+    if site.isalpha() and site.isupper():
+        return ", ".join(f"{aa}[{name}]" for aa in site)
+    return f"{site}[{name}]"
 
 
 def _flatten_dict(val: dict) -> str:

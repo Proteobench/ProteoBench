@@ -198,8 +198,8 @@ class TestModificationParsing:
                 "[Acetyl]-AAAAGGPC[Carbamidomethyl]VR/2",
             ),
             ("AAAM(UniMod:35)ANNLQK", "AAAM(UniMod:35)ANNLQK", "AAAM[Oxidation]ANNLQK/2"),
+            ("PEPS(UniMod:21)K", "PEPS(UniMod:21)K", "PEPS[Phospho]K/2"),
             # Modifications without a name in the TOMLs are kept as the tag, as for DIA-NN.
-            ("PEPS(UniMod:21)K", "PEPS(UniMod:21)K", "PEPS[(unimod:21)]K/2"),
             ("Q(UniMod:28)TAPEK", "Q(UniMod:28)TAPEK", "Q[(unimod:28)]TAPEK/2"),
             ("n(UniMod:28)QTAPEK", "(UniMod:28)QTAPEK", "[(unimod:28)]-QTAPEK/2"),
         ],
@@ -252,7 +252,7 @@ class TestFragDIALoading:
         row = next(i for i in human if "S" in raw.at[i, "Modified Sequence"])
         sequence = raw.at[row, "Modified Sequence"]
         site = sequence.index("S") + 1
-        raw.at[row, "Modified Sequence"] = sequence[:site] + "(UniMod:21)" + sequence[site:]
+        raw.at[row, "Modified Sequence"] = sequence[:site] + "(UniMod:34)" + sequence[site:]
         path = tmp_path / "combined_precursor.tsv"
         raw.to_csv(path, sep="\t", index=False)
 
@@ -260,9 +260,9 @@ class TestFragDIALoading:
             load_input_file(str(path), "FragPipe")
         )
         # Kept as the tag, as for DIA-NN results.
-        phospho = [p for p in standard["precursor ion"].unique() if "[(unimod:21)]" in p]
-        assert len(phospho) == 1
-        assert phospho[0].endswith(f"/{raw.at[row, 'Charge']}")
+        methyl = [p for p in standard["precursor ion"].unique() if "[(unimod:34)]" in p]
+        assert len(methyl) == 1
+        assert methyl[0].endswith(f"/{raw.at[row, 'Charge']}")
 
 
 class TestFragDIAAstral:

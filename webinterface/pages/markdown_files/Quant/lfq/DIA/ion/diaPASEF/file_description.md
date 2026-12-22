@@ -1,5 +1,5 @@
 The raw files used for this module were acquired on a timsTOF SCP (Bruker). They can be downloaded from the
-proteomeXchange repository PXD028735 (https://www.ebi.ac.uk/pride/archive/projects/PXD028735) or you can download them from the ProteoBench server here: https://proteobench.cubimed.rub.de/raws/DIA/
+proteomeXchange repository PXD028735 (https://www.ebi.ac.uk/pride/archive/projects/PXD028735) or you can download them from the ProteoBench server here: https://proteobench.cubimed.rub.de/raws/diaPASEF/
 
 **It is imperative not to rename the files once downloaded!**
 

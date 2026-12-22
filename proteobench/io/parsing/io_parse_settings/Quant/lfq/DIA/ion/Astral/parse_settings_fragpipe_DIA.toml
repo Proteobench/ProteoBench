@@ -1,7 +1,13 @@
+# Reads FragDIA's combined_precursor.tsv from the dia-quant-output folder (FragPipe 25 and later).
+# IonQuant's combined_ion.tsv is not accepted: [mapper] requires "Global Precursor Q Value", which only FragDIA writes.
+# The loader (_load_fragpipe) drops decoy rows. FragDIA writes modifications as UniMod tags, as DIA-NN does
+# (C(UniMod:4), M(UniMod:35), n(UniMod:1) for the N-terminus), or as a mass (S[+100.0000]) when a modification
+# has no UniMod accession. [modifications_parser] reads both, with the names of parse_settings_diann.toml.
 [mapper]
 "Peptide Sequence" = "Sequence"
 "Protein" = "Proteins" # For FragPipe outputs, we combine the values in "Proteins" and "Mapped Proteins"
 "Charge" = "Charge"
+"Global Precursor Q Value" = "Global Precursor Q Value" # Only in FragDIA's combined_precursor.tsv: a combined_ion.tsv upload stops here
 
 [condition_mapper]
 "LFQ_Astral_DIA_15min_50ng_Condition_A_REP1 Intensity" = "A"
@@ -29,15 +35,15 @@
 "before_aa" = false
 "isalpha" = true
 "isupper" = true
-"pattern"="(?<=\\[).+?(?=\\])"
-"modification_dict" = {"57.0215" = "Carbamidomethyl", "57.0216" = "Carbamidomethyl", "15.9949" = "Oxidation", "-17.026548" = "Gln->pyro-Glu", "-18.010565" = "Glu->pyro-Glu", "42.0106" = "Acetyl", "79.9663" = "Phospho", "114.0429" = "GG", "4.0251" = "Label:2H(4)", "6.0201" = "Label:13C(6)", "8.0142" = "Label:13C(6)15N(2)", "10.0083" = "Label:13C(6)15N(4)"}
+"pattern" = "\\(([^()]*)\\)|(?<=\\[)[^\\[\\]]+(?=\\])"
+"modification_dict" = {"(unimod:35)" = "Oxidation", "(unimod:1)" = "Acetyl", "(unimod:4)" = "Carbamidomethyl"}
 
 [general]
 "contaminant_flag" = "Cont_"
 "decoy_flag" = false
 
 [upload_info]
-"datapoint_file" = "combined_ion.tsv"
-"datapoint_file_description" = "Upload the FragPipe `combined_ion.tsv` file from the DIA search output folder."
+"datapoint_file" = "combined_precursor.tsv"
+"datapoint_file_description" = "Upload the `combined_precursor.tsv` file from the `dia-quant-output` folder of the FragPipe results (FragPipe 25 and later, quantified by FragDIA). IonQuant's `combined_ion.tsv` is not accepted. For a FragPipe run quantified by DIA-NN, select **FragPipe (DIA-NN quant)** instead."
 "params_file" = "fragpipe.workflow"
-"params_file_description" = "Upload the FragPipe workflow file (`.workflow`)."
+"params_file_description" = "Upload the `fragpipe.workflow` file that FragPipe saves in the results folder."

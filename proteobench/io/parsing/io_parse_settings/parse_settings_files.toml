@@ -16,6 +16,7 @@
 [quant_lfq_DDA_peptidoform]
 "WOMBAT" = "parse_settings_wombat.toml"
 "PEAKS" = "parse_settings_peaks.toml"
+"FragPipe" = "parse_settings_fragpipe.toml"
 "Custom" = "parse_settings_custom.toml"
 
 [quant_lfq_DIA_ion_AIF]
@@ -97,6 +98,7 @@
 "DIA-NN" = "parse_settings_diann.toml"
 "Spectronaut" = "parse_settings_spectronaut.toml"
 "FragPipe (DIA-NN quant)" = "parse_settings_diann.toml"
+"FragPipe" = "parse_settings_fragpipe_DIA.toml"
 "AlphaDIA" = "parse_settings_alphadia.toml"
 "PEAKS" = "parse_settings_peaks.toml"
 "Custom" = "parse_settings_custom.toml"
@@ -115,10 +117,12 @@
 "PointNovo" = "parse_settings_pointnovo.toml"
 "SMSNet" = "parse_settings_smsnet.toml"
 "PEAKS" = "parse_settings_peaks.toml"
+"FragPipe (FragNovo)" = "parse_settings_fragnovo.toml"
 "Custom" = "parse_settings_custom.toml"
 
 [entrapment_DIA_ion_Astral]
 "DIA-NN" = "parse_settings_diann.toml"
+"FragPipe" = "parse_settings_fragpipe_DIA.toml"
 "AlphaDIA" = "parse_settings_alphadia.toml"
 "Custom" = "parse_settings_custom.toml"
 "MuMDIA" = "parse_settings_mumdia.toml"

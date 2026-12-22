@@ -19,7 +19,7 @@ variable_mods,"M[Oxidation], N-term[Acetyl]"
 max_mods,1
 min_precursor_charge,1
 max_precursor_charge,
-quantification_method,Robust LC (high accuracy)
+quantification_method,Robust LC (high precision)
 protein_inference,ProteinProphet: --maxppmdiff 2000000 --minprob 0.5
 abundance_normalization_ions,
 min_precursor_mz,

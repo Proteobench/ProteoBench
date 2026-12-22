@@ -184,10 +184,13 @@ DIA-NN parameters are parsed either from the command line string found in the lo
 *Parsed parameter file: .workflow
 Example [here](https://github.com/Proteobench/ProteoBench/blob/main/test/params/fragpipe_older.workflow).*
 
+This table applies to workflows saved by FragPipe 24 and earlier, which hold the
+**diann.run-dia-nn** key. Workflows of FragPipe 25 and later are described in the next section.
+
 | Parameter                | Parsed value |
 |--------------------------|-------------|
 | software_name            |      Either FragPipe or FragPipe (DIA-NN quant), depending on input        |
-| software_version         |      Parsed from **# FragPipe version** comment line if present; otherwise from the header line via regex `FragPipe \((\d+\.\d+.*)\)`        |
+| software_version         |      Parsed from **# FragPipe version** (or **# FragPipePlus version**) comment line if present; otherwise from the header line via regex `FragPipe(?:Plus)? \((\d+\.\d+.*)\)`; otherwise from **workflow.saved-with-ver** (built-in workflow templates)        |
 | search_engine            |      MSFragger (fixed)       |
 | search_engine_version    |      Parsed from **# MSFragger version** comment line, or extracted from the MSFragger jar filename in **fragpipe-config.bin-msfragger** (regex `MSFragger-(.+)\.jar`)       |
 | ident_fdr_psm            |      If not DIA-NN quant, parsed from **phi-report.filter**<br>if DIA-NN quant, parsed from **diann.q-value**       |
@@ -210,11 +213,62 @@ Example [here](https://github.com/Proteobench/ProteoBench/blob/main/test/params/
 | max_precursor_mz          |  Calculated by dividing the maximum peptide mass set for digestion (**msfragger.misc.fragger.digest-mass-hi**) by the minimum precursor charge     |
 | min_fragment_mz          |   Not parsed    |
 | max_fragment_mz          |   Not parsed    |
-| quantification_method    |     If not DIA-NN quant, not parsed (TODO)<br>if DIA-NN quant, parsed from **diann.quantification-strategy**        |
+| quantification_method    |     If not DIA-NN quant, not parsed (TODO)<br>if DIA-NN quant with DIA-NN older than 1.9, parsed from **diann.quantification-strategy**: 0 → `Any LC (high accuracy)`, 1 → `Any LC (high precision)`, 2 → `Robust LC (high accuracy)`, 3 → `Robust LC (high precision)`<br>with DIA-NN 1.9 and later, parsed from **diann.quantification-strategy-2**: 0 → `Legacy (direct)`, 1 → `QuantUMS (high accuracy)`, 2 → `QuantUMS (high precision)`<br>The DIA-NN version comes from the `# DIA-NN version` line or from the path in **fragpipe-config.bin-diann**; without either, the bundled 1.8.2 beta 8 is assumed        |
 | abundance_normalization_ions | If not DIA-NN quant, parsed from **ionquant.normalization**<br>if DIA-NN quant, not parsed        |
 | protein_inference        |     If **protein-prophet.run-protein-prophet** is true, parsed from **protein-prophet.cmd-opts** (prefixed `"ProteinProphet: "`)        |
 | predictors_library       |     If DIA-NN quant and **diann.library** is set, `"User defined speclib"`; if DIA-NN quant and unset, `"DIANN"`; otherwise not parsed        |
 | scan_window              |     Not parsed        |
+
+### FragPipe 25 and later
+*Parsed parameter file: fragpipe.workflow
+Examples: [DDA, LFQ-MBR](https://github.com/Proteobench/ProteoBench/blob/main/test/params/fragpipe_v25_DDA_LFQ-MBR.workflow),
+[DIA, DIA-PredLib](https://github.com/Proteobench/ProteoBench/blob/main/test/params/fragpipe_v25_DIA_PredLib.workflow),
+[DIA, transfer learning](https://github.com/Proteobench/ProteoBench/blob/main/test/params/fragpipe_v25_DIA_TL-PredLib.workflow),
+[DIA, DIA-PredLib with DIA-NN](https://github.com/Proteobench/ProteoBench/blob/main/test/params/fragpipe_v25_DIA_PredLib_diann.workflow),
+[DIA, DIA-EmpLib template](https://github.com/Proteobench/ProteoBench/blob/main/test/params/fragpipe_v25_DIA_EmpLib_template.workflow),
+[DIA, entrapment module](https://github.com/Proteobench/ProteoBench/blob/main/test/params/fragpipe_v25_DIA_entrapment_PredLib.workflow).*
+
+A workflow without the **diann.run-dia-nn** key is parsed with the FragPipe 25 layout. DIA
+quantification runs when **dia.run-dia-quant** is true: with DIA-NN when **diann.run-diann** is
+true, otherwise with FragDIA when **fragdia.run-fragdia** is true. Any other workflow is parsed as
+DDA (Philosopher filtering, IonQuant quantification). "As for FragPipe 24 and earlier" refers to the
+table above. A q-value (FDR) threshold of 1 or more filters nothing, so it is not parsed. In DIA
+workflows, the precursor charge and m/z ranges are those of the spectral library that is searched
+(see predictors_library): the prediction range of a FragCast library, the MSFragger-DIA search
+range of an empirical library, and none for a user-defined library, whose range the workflow does
+not state.
+
+| Parameter                | Parsed value |
+|--------------------------|-------------|
+| software_name            | Either FragPipe or FragPipe (DIA-NN quant), depending on input |
+| software_version         | As for FragPipe 24 and earlier |
+| search_engine            | DDA: MSFragger (fixed)<br>DIA: MSFragger if predictors_library is `Empirical (MSFragger-DIA)`; otherwise the quantification engine, FragDIA or DIA-NN |
+| search_engine_version    | MSFragger: as for FragPipe 24 and earlier<br>FragDIA or DIA-NN: parsed from the **# FragDIA version** or **# DIA-NN version** comment line; not parsed if the line is absent or reads `N/A` |
+| ident_fdr_psm            | DDA: **phi-report.psm-fdr**<br>FragDIA: **fragdia.run-precursor-q**<br>DIA-NN: **diann.run-specific-precursor-qvalue**<br>Not parsed if the threshold is 1 or more |
+| ident_fdr_peptide        | DDA: **phi-report.pep-fdr**<br>FragDIA: **fragdia.run-peptide-q**<br>DIA-NN: not parsed<br>Not parsed if the threshold is 1 or more |
+| ident_fdr_protein        | DDA: **phi-report.prot-fdr**<br>FragDIA: **fragdia.global-protein-q**<br>DIA-NN: **diann.run-specific-protein-qvalue**<br>Not parsed if the threshold is 1 or more |
+| enable_match_between_runs| DDA: **ionquant.mbr** if **quantitation.run-label-free-quant** is true<br>FragDIA: **fragdia.two-pass** (two-pass library refinement)<br>DIA-NN: **diann.mbr** |
+| precursor_mass_tolerance | DDA: as for FragPipe 24 and earlier<br>FragDIA: **fragdia.precursor-tol**, formatted as `[-X ppm, X ppm]`. This is the configured value: with **fragdia.auto-tol** true, FragDIA sets the tolerance itself from the measured mass errors, never wider than this value<br>DIA-NN: value of **--mass-acc-ms1** in **diann.cmd-opts**, formatted as `[-X ppm, X ppm]`; `Automatic calibration` if not set |
+| fragment_mass_tolerance  | DDA: as for FragPipe 24 and earlier<br>FragDIA: **fragdia.fragment-tol**, formatted and calibrated as the precursor tolerance<br>DIA-NN: value of **--mass-acc** in **diann.cmd-opts**, formatted as `[-X ppm, X ppm]`; `Automatic calibration` if not set |
+| enzyme                   | As for FragPipe 24 and earlier |
+| semi_enzymatic           | As for FragPipe 24 and earlier |
+| allowed_miscleavages     | As for FragPipe 24 and earlier, except not parsed when missed cleavages are not counted: the cleavage is NONSPECIFIC (**msfragger.num_enzyme_termini** is `0`), **msfragger.search_enzyme_name_1** is `nonspecific` or `nocleavage`, or **msfragger.search_enzyme_cut_1** is `@` |
+| min_peptide_length       | As for FragPipe 24 and earlier |
+| max_peptide_length       | As for FragPipe 24 and earlier |
+| fixed_mods               | As for FragPipe 24 and earlier |
+| variable_mods            | As for FragPipe 24 and earlier |
+| max_mods                 | As for FragPipe 24 and earlier |
+| min_precursor_charge     | Predicted library (`FragCast` or `FragCast (transfer learning)`): **pred-spec-lib.min-charge**<br>Empirical library (`Empirical (MSFragger-DIA)`): **msfragger.misc.fragger.precursor-charge-lo**, whatever **msfragger.override_charge** says, because DIA MS2 scans carry no precursor charge and MSFragger-DIA always searches this charge range<br>User-defined library (`User defined speclib`): not parsed<br>Otherwise (DDA, or DIA without a library): 1, overwritten by **msfragger.misc.fragger.precursor-charge-lo** if **msfragger.override_charge** is true |
+| max_precursor_charge     | Predicted library: **pred-spec-lib.max-charge**<br>Empirical library: **msfragger.misc.fragger.precursor-charge-hi**, whatever **msfragger.override_charge** says<br>User-defined library: not parsed<br>Otherwise (DDA, or DIA without a library): None, overwritten by **msfragger.misc.fragger.precursor-charge-hi** if **msfragger.override_charge** is true |
+| min_precursor_mz         | Predicted library: **pred-spec-lib.min-precursor-mz**<br>User-defined library: not parsed<br>Otherwise (DDA, empirical library, or DIA without a library): **msfragger.misc.fragger.precursor-mz-lo** |
+| max_precursor_mz         | Predicted library: **pred-spec-lib.max-precursor-mz**<br>User-defined library: not parsed<br>Otherwise (DDA, empirical library, or DIA without a library): **msfragger.misc.fragger.precursor-mz-hi** |
+| min_fragment_mz          | Predicted library (`FragCast` or `FragCast (transfer learning)`), unless **fragpipe-config.use-prediction-server** is true: the last **--min-frag-mz** value in **pred-spec-lib.cmd-opts** (options split at whitespace, with quotes grouping text). The `--min-frag-mz=<value>` form is not read, because FragCast does not accept it. Not parsed if the flag is not set or its value is not a number<br>Otherwise: not parsed |
+| max_fragment_mz          | Not parsed (FragCast has no option for a maximum fragment m/z) |
+| quantification_method    | DDA: not parsed<br>FragDIA: `FragDIA (<intensity mode>)` from **fragdia.intensity-mode**, followed by `, MaxLFQ` if **fragdia.maxlfq** is true, e.g. `FragDIA (blend), MaxLFQ`<br>DIA-NN: the label of **diann.quantification-strategy-2** (`Legacy (direct)`, `QuantUMS (high accuracy)` or `QuantUMS (high precision)`) for DIA-NN 1.9 and later, or when the workflow states no DIA-NN version; the label of **diann.quantification-strategy** for older DIA-NN, numbered from 0 as in FragPipe: 0 `Any LC (high accuracy)`, 1 `Any LC (high precision)`, 2 `Robust LC (high accuracy)`, 3 `Robust LC (high precision)` |
+| abundance_normalization_ions | DDA: **ionquant.normalization** (False if `0`, else True)<br>FragDIA: **fragdia.normalization**<br>DIA-NN: **diann.diann-normalize-intensity** |
+| protein_inference        | DDA: if **protein-prophet.run-protein-prophet** is true and the Validation tab runs (**run-validation-tab** is not false), parsed from **protein-prophet.cmd-opts** (prefixed `"ProteinProphet: "`)<br>DIA-NN: if **diann.redo-protein-inference** is true, `DIA-NN`, because FragPipe then gives DIA-NN the FASTA and DIA-NN infers the protein groups; `DIA-NN (relaxed)` if the **# DIA-NN version** comment line states a version older than 2.0, for which FragPipe also passes **--relaxed-prot-inf**. Otherwise (FragPipe passes **--no-prot-inf**), the ProteinProphet run, parsed as for DDA, or not parsed if ProteinProphet does not run. The built-in DIA-PredLib workflow, which does not run MSFragger, has the Validation tab off (**run-validation-tab** is false)<br>FragDIA: `FragDIA`, because FragPipe runs FragDIA with **--protein-inference 1**. A ProteinProphet run in the same workflow is then not reported, because it only serves the MSFragger search that builds the library or the training data. If the last **--protein-inference** value in **fragdia.cmd-opts** (`--protein-inference 0` or `--protein-inference=0`) is `0`, FragDIA takes each precursor's protein from the library: with an empirical library (`Empirical (MSFragger-DIA)`), the ProteinProphet run is reported as for DDA, unless **phi-report.dont-use-prot-proph-file** is true; otherwise not parsed |
+| predictors_library       | DDA: not parsed<br>DIA, checked in this order: `User defined speclib` if a library file is set in **fragdia.library** (FragDIA) or **diann.library** (DIA-NN); `FragCast (transfer learning)` if **pred-spec-lib.run-pred-spec-lib** and **transfer-learning.run-transfer-learning** are true; `FragCast` if **pred-spec-lib.run-pred-spec-lib** is true; `Empirical (MSFragger-DIA)` if **speclibgen.run-speclibgen** is true |
+| scan_window              | Not parsed |
 
 ### i2MassChroQ
 *Parsed parameter file: Project parameters.tsv
@@ -721,6 +775,33 @@ Same parsing logic as Casanovo/AdaNovo, with `software_name` fixed to `"ContraNo
 
 ### DeepNovo
 *Not implemented.* `deepnovo.py`'s `extract_params()` is a stub (`pass`, no body) and returns `None`. Selecting DeepNovo as the input format would fail downstream since no `ProteoBenchParameters` object is produced.
+
+### FragPipe (FragNovo)
+*Parsed parameter file: fragpipe.workflow (FragPipe 25 and later)
+Example [here](https://github.com/Proteobench/ProteoBench/blob/main/test/params/denovo/fragnovo/fragpipe_v25_FragNovo.workflow).*
+
+FragNovo settings are stored in the workflow under the `fragnovo.` prefix. A warning is logged if
+**fragnovo.run-fragnovo** is not true.
+
+| Parameter                | Parsed value |
+|--------------------------|-------------|
+| software_name            | FragPipe (FragNovo) (fixed) |
+| software_version         | FragPipe version, parsed as in the FragPipe section |
+| checkpoint               | `FragNovo <version> (<model> model, <weights>)`: the version from the **# FragNovo version** comment line, the model from **fragnovo.model**, and the weights from the selected source: `built-in weights` (**fragnovo.source-built-in**), `LoRA weights fine-tuned on this run's PSMs` (**fragnovo.source-fine-tuning**), `LoRA weights from an earlier fine-tuning run` with the file name from **fragnovo.lora-weights-path** (**fragnovo.source-lora-weights**), or `LoRA fine-tuning only, no prediction` (**fragnovo.source-fine-tuning-only**). E.g. `FragNovo 0.10.0 (DDA model, built-in weights)` |
+| n_beams                  | Not parsed |
+| n_peaks                  | Not parsed |
+| precursor_mass_tolerance | Parsed from **fragnovo.precursor-mass-tol** (in ppm, written without the unit) |
+| min_peptide_length       | Parsed from **msfragger.digest_min_length**: FragPipe gives FragNovo MSFragger's peptide length range |
+| max_peptide_length       | Parsed from **msfragger.digest_max_length** |
+| min_mz / max_mz          | Not parsed |
+| min_intensity            | Not parsed |
+| max_intensity            | Not parsed |
+| tokens                   | Not parsed |
+| min_precursor_charge     | Not parsed |
+| max_precursor_charge     | Not parsed |
+| remove_precursor_tol     | Not parsed |
+| isotope_error_range      | `[min, max]` from **fragnovo.isotope-error-min** and **fragnovo.isotope-error-max**, e.g. `[0, 1]` |
+| decoding_strategy        | Not parsed |
 
 ### InstaNovo
 *Parsed parameter file: the inference config (config.yaml).

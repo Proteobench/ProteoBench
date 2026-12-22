@@ -1,0 +1,21 @@
+,0
+software_name,FragPipe (FragNovo)
+software_version,25.0
+checkpoint,"FragNovo 0.10.0 (DDA model, built-in weights)"
+n_beams,
+n_peaks,
+precursor_mass_tolerance,20
+min_peptide_length,7
+max_peptide_length,50
+min_mz,
+max_mz,
+min_intensity,
+max_intensity,
+tokens,
+min_precursor_charge,
+max_precursor_charge,
+remove_precursor_tol,
+isotope_error_range,"[0, 1]"
+decoding_strategy,
+postprocessing_performed,False
+postprocessing_description,

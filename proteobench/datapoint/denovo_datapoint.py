@@ -181,6 +181,29 @@ def summarize_prediction_status(df: pd.DataFrame, n_examples: int = 3) -> dict:
     }
 
 
+# Columns added by `ParseSettingsDeNovo.mark_prediction_status`. They describe every spectrum, and
+# ``unscored_prediction`` is empty for every scored prediction.
+PREDICTION_STATUS_COLUMNS = ["prediction_status", "unscored_prediction"]
+
+
+def predicted_rows(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Keep the rows with a scored prediction and no other missing value.
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        The intermediate frame, one row per ground-truth spectrum.
+
+    Returns
+    -------
+    pd.DataFrame
+        The rows without a missing value, the prediction-status columns not considered (a bare
+        ``dropna()`` would drop every scored row for its empty ``unscored_prediction``).
+    """
+    return df.dropna(subset=[column for column in df.columns if column not in PREDICTION_STATUS_COLUMNS])
+
+
 def collapse_aa_scores(df: pd.DataFrame, evaluation_type: str, exact_dn_column: str = "aa_exact_dn"):
     df_aa = {}
 
@@ -502,7 +525,7 @@ class DenovoDatapoint(DatapointBase):
                 mod_counts[mod_label]["correct_gt"] += correct
 
         # On predicted
-        df_filtered = df.dropna()  # Due to no predictions for certain spectra
+        df_filtered = predicted_rows(df)  # Due to no predictions for certain spectra
         for mod_label, unimod_tag in mod_labels_dn.items():
             mod_count = 0
             correct = 0
@@ -581,7 +604,7 @@ class DenovoDatapoint(DatapointBase):
 
     def get_spectrum_metrics(self, df: pd.DataFrame):
         results = {}
-        intermediate = df.dropna()
+        intermediate = predicted_rows(df)
 
         # Missing fragmentation sites
         series = intermediate.groupby("missing_frag_sites")["match_type"].value_counts(normalize=True)

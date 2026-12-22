@@ -123,8 +123,13 @@ ProteoBench reads `shortname` (raw file name), `protein` (accessions and species
 3. **Do not add contaminants when adding decoys to the database.**
 4. Upload `combined_ion.tsv` for scoring, and `fragpipe.workflow` as the parameter file.
 
+The same steps apply to FragPipe 25: its LFQ-MBR workflow writes `combined_ion.tsv` in the same
+format as FragPipe 23.
+
 ProteoBench reads `Modified Sequence`, `Charge`, and `Protein` — concatenated with `Mapped Proteins`
-— from `combined_ion.tsv`; decoys are assumed already removed.
+— from `combined_ion.tsv`. Rows whose `Protein` starts with `rev_` are removed as decoys; with
+"Print decoys" unchecked under "FDR filter and report" in the Validation tab (the default), the
+file holds none.
 :::
 
 :::{dropdown} i2MassChroQ

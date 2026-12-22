@@ -8,8 +8,7 @@ for all compatible parameter files.
 Use the following parameter files:
 
 - DIA-NN: `report.log.txt`
-- FragPipe (DIA-NN quant): FragPipe `.workflow`
-- FragPipe: FragPipe `.workflow`
+- FragPipe: `fragpipe.workflow` from the results folder
 - AlphaDIA: `log.txt`
 
 In this module, we keep track of the following parameters, if you feel

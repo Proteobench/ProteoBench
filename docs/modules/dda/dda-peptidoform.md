@@ -50,6 +50,7 @@ you upload results and submit them for public review.
 | Tool | Input file | Parameter file |
 |---|---|---|
 | Custom | `custom_input.tsv` | — |
+| FragPipe | `combined_modified_peptide.tsv` | `fragpipe.workflow` |
 | PEAKS | `lfq.features.csv` | `*.txt` |
 | WOMBAT | `*.csv` | `config.yaml` |
 
@@ -58,6 +59,24 @@ Tool-specific setup instructions for this module are still being written. In the
 [precursor-ion-level module's tool-specific setup](dda-ion-qexactive.md#tool-specific-setup) covers
 the same tools and input conventions for the QExactive DDA dataset.
 ```
+
+:::{dropdown} FragPipe
+1. Select the LFQ-MBR workflow (single enzyme only).
+2. After importing raw files, assign experiments "by File Name".
+3. **Do not add contaminants when adding decoys to the database.**
+4. Upload `combined_modified_peptide.tsv` for scoring, and `fragpipe.workflow` as the parameter
+   file. Both are in the FragPipe results folder.
+
+ProteoBench reads `Peptide Sequence`, `Modified Sequence`, `Protein` — concatenated with
+`Mapped Proteins` — and the `<run> Intensity` columns from `combined_modified_peptide.tsv`. IonQuant
+computes this intensity per run as the sum of the `combined_ion.tsv` intensities of the peptidoform's
+most intense charge states (at most three). The `<run> MaxLFQ Intensity` columns are not used.
+Rows whose `Protein` starts with `rev_` are removed as decoys (`Mapped Proteins` is not checked, so
+a target peptide that also maps to a decoy entry is kept); with "Print decoys" unchecked under "FDR
+filter and report" in the Validation tab (the default), the file holds none. Pyro-Glu is named in
+the peptidoforms (`[Gln->pyro-Glu]-Q`, `[Glu->pyro-Glu]-E`), as are acetyl, carbamidomethyl and
+oxidation.
+:::
 
 For WOMBAT, rows where FlashLFQ joined several peptides with `|` (for example `PEPAK|PEPBK`) are
 removed before scoring, because they do not correspond to one peptidoform.

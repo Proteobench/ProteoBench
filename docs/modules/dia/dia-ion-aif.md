@@ -90,13 +90,13 @@ expected log2 fold change per species — that difference is epsilon.
 | Tool | Input file | Parameter file |
 |---|---|---|
 | AlphaDIA | `precursors.parquet/.tsv (v2+) or precursor.matrix.tsv + precursors.tsv (v1)` | `*.txt` |
-| MuMDIA | `precursors.tsv` | `experiment_manifest.json` |
 | Custom | `custom_input.tsv` | — |
 | DIA-NN | `report.tsv or report.parquet` | `report.log.txt` |
-| FragPipe | `combined_ion.tsv` | `fragpipe.workflow` |
+| FragPipe | `combined_precursor.tsv` | `fragpipe.workflow` |
 | FragPipe (DIA-NN quant) | `report.tsv or report.parquet` | `fragpipe.workflow` |
 | MSAID | `*.tsv` | `MSAID_params.csv` |
 | MaxQuant | `evidence.txt` | `mqpar.xml` |
+| MuMDIA | `precursors.tsv` | `experiment_manifest.json` |
 | PEAKS | `lfq.features.csv` | `*.txt` |
 | Spectronaut | `*.tsv` | `ExperimentSetupOverview.txt` |
 
@@ -118,11 +118,23 @@ expected log2 fold change per species — that difference is epsilon.
    was needed. The parameter file is `log.txt`.
 :::
 
+:::{dropdown} FragPipe
+ProteoBench reads `combined_precursor.tsv` from the `dia-quant-output` folder of FragPipe 25
+and later (quantified by FragDIA), with `fragpipe.workflow` as the parameter file. IonQuant's
+`combined_ion.tsv` is not accepted; for a FragPipe run quantified by DIA-NN, select "FragPipe (DIA-NN
+quant)". For the FragPipe 25 setup, see the
+[DIA Astral module](dia-ion-astral.md#tool-specific-setup).
+:::
+
 :::{dropdown} FragPipe (DIA-NN quant)
-1. Load the DIA_SpecLib_Quant workflow.
+1. Load the DIA_SpecLib_Quant workflow (DIA-EmpLib in FragPipe 25).
 2. After importing raw files, assign experiments "by File Name".
 3. **Do not add contaminants when adding decoys to the database.**
 4. Upload `*report.tsv` for scoring and `fragpipe.workflow` for public submission.
+
+FragPipe 25 does not bundle DIA-NN: to quantify with DIA-NN, select a separately installed DIA-NN
+executable in FragPipe and run DIA-NN instead of FragDIA. The report is written to the
+`dia-quant-output` folder.
 
 FragPipe reports protein identifiers across two columns ("Proteins" and "Mapped Proteins"); these
 are concatenated to form the protein groups.

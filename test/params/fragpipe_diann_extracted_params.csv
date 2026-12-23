@@ -24,7 +24,7 @@ min_fragment_mz,
 max_fragment_mz,
 quantification_method,Robust LC (high precision)
 protein_inference,ProteinProphet: --maxppmdiff 2000000 --minprob 0.5
-abundance_normalization_ions,
+abundance_normalization_ions,RT-dependent normalization
 predictors_library,DIANN
 scan_window,
 postprocessing_performed,False

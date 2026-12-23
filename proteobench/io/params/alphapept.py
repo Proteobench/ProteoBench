@@ -141,7 +141,8 @@ def extract_params(
         "max_lfq": _quant.get("max_lfq"),
         "mode": _quant.get("mode"),
     }
-    params.abundance_normalization_ions = None  # No normalization in AlphaPept
+    # The scored column `ms1_int_sum_apex_dn` is the output of AlphaPept's delayed normalization.
+    params.abundance_normalization_ions = "Delayed normalization"
     params.fill_none()
     return params
 

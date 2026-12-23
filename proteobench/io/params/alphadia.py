@@ -410,6 +410,20 @@ def extract_params(
     all_parameters.pop("fixed_modifications", None)
     all_parameters.pop("variable_modifications", None)
 
+    # Normalisation on/off switch: `normalize_lfq` (<=2.0) or `normalize_directlfq` (>=2.1). It turns
+    # directLFQ's normalisation of precursor.matrix.tsv (v1) / `precursor.intensity` (v2) on or off,
+    # and only applies to the directLFQ methods (not e.g. `quantselect`).
+    # Values look like "True", "True (default)" or "False [user defined, default: True]";
+    # occurrences are concatenated, so the last value that is not a "default:" annotation wins.
+    norm_switch = all_parameters.get("normalize_directlfq", all_parameters.get("normalize_lfq"))
+    switch_values = re.findall(r"(?<!default: )\b(True|False)\b", norm_switch or "")
+    method = re.split(r"[\s,\[(]", all_parameters.get("normalization_method", "directlfq").strip())[0]
+    if switch_values and method in ("directlfq", "varmodel_directlfq"):
+        if switch_values[-1] == "False":
+            all_parameters["normalization_method"] = "No normalization"
+        else:
+            all_parameters.setdefault("normalization_method", "directlfq")
+
     map_keys_to_desired_format(all_parameters)
     clean_up_parameters(all_parameters)
 

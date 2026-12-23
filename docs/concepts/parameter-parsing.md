@@ -47,7 +47,7 @@ The parameters retrieved from parameter files for the **quantification (LFQ) mod
 | min_fragment_mz | Minimum fragment m/z considered. |
 | max_fragment_mz | Maximum fragment m/z considered. |
 | quantification_method | Quantification method, for tools offering multiple strategies. |
-| abundance_normalization_ions | Normalization applied to ion/precursor abundances prior to quantification (or a boolean/None where the tool only exposes an on/off switch). |
+| abundance_normalization_ions | Normalization applied to the abundances. `No normalization` when it is off; `Normalization enabled` when the tool only has an on/off switch; otherwise the tool's method name. |
 | protein_inference | Protein inference method. |
 | predictors_library | Library used for DIA analysis. ProteoBench does not currently support experimentally generated libraries, but some tools allow different in-silico-generated libraries. |
 | scan_window | Scan window settings. |
@@ -104,7 +104,7 @@ Example [here](https://github.com/Proteobench/ProteoBench/blob/main/test/params/
 | min_fragment_mz          |    Minimum value in **fragment_mz** setting in **library_prediction** section, same version-aware extraction   |
 | max_fragment_mz          |    Maximum value in **fragment_mz** setting, same version-aware extraction   |
 | quantification_method    |    DirectLFQ (fixed)   |
-| abundance_normalization_ions | **normalization_method** setting in the config; mapped to `DirectLFQ` if the value is `directlfq`, else left as-is |
+| abundance_normalization_ions | **normalization_method** (`directlfq` → `DirectLFQ`; `DirectLFQ` when absent). For the directLFQ methods, the **normalize_lfq** (≤2.0) or **normalize_directlfq** (≥2.1) switch set to `False` → `No normalization` |
 | protein_inference        |   **inference_strategy** in **fdr** section of the config    |
 | predictors_library       |   AlphaPeptDeep (fixed)    |
 | scan_window              |   Not parsed    |
@@ -136,7 +136,7 @@ Example [here](https://github.com/Proteobench/ProteoBench/blob/main/test/params/
 | min_precursor_charge     |      **iso_charge_min** in **features** section of the config       |
 | max_precursor_charge     |      **iso_charge_max** in **features** section of the config       |
 | quantification_method    |      **lfq_ratio_min**, **max_lfq** & **mode** in **quantification** section of the config (optional section), combined into a dict then flattened to a human-readable string       |
-| abundance_normalization_ions | Fixed to `None` — AlphaPept has no normalization step |
+| abundance_normalization_ions | Fixed to `Delayed normalization`: the scored column **ms1_int_sum_apex_dn** is the output of AlphaPept's delayed normalization |
 | protein_inference        |      Not parsed       |
 | predictors_library       |      Not parsed as not applicable       |
 | scan_window              |      Not parsed       |
@@ -173,7 +173,7 @@ DIA-NN parameters are parsed either from the command line string found in the lo
 | min_fragment_mz          |   No --cfg: value set for **min-fr-mz** (if not provided, default = 200)<br>--cfg: parsed from line **Min fragment m/z set to X**    |
 | max_fragment_mz          |   No --cfg: value set for **max-fr-mz** (if not provided, default = 1800)<br>--cfg: parsed from line **Max fragment m/z set to X**    |
 | quantification_method    |     No --cfg: either **Legacy** (if --direct-quant set), **QuantUMS high-accuracy** if --high-acc set,<br>or **QuantUMS high-precision** (default)<br>--cfg: parsed from line **X quantification mode** (last match used); defaults to `QuantUMS high-precision`<br>if not found       |
-| abundance_normalization_ions | No --cfg: **--no-norm** → `None`; **--global-norm** → `Global normalization`; **--sig-norm** → `RT & signal-dep. normalization`;<br>otherwise `RT-dependent normalization`.\*<br>--cfg: additionally forced to `None` if the log contains **Normalisation disabled** |
+| abundance_normalization_ions | No --cfg: **--no-norm** → `No normalization`; **--global-norm** → `Global normalization`; **--no-rt-norm** → `No RT-dependent normalization`; **--sig-norm** → `RT & signal-dep. normalization` (checked in that order, so `--no-norm` wins over the others);<br>otherwise `RT-dependent normalization`.\*<br>--cfg: `No normalization` if the log contains **Normalisation disabled** |
 | protein_inference        |      No --cfg: value set for **--pg-level** or **--no-prot-inf** (→ `Disabled`), with the mapping<br>{**0**: `Isoforms`, **1**: `Protein_names`, **2**: `Genes`}; defaults to `Genes` if unset<br>--cfg: parsed from line **Implicit protein grouping: X**, mapped via {isoform IDs, protein names, genes};<br>defaults to `Genes` if not matched       |
 | predictors_library       |      No --cfg: either **DIA-NN** if **--predictor** is set, or **User defined speclib** if **--lib** is set to a path<br>--cfg: since --lib/--predictor aren't visible on the command line, falls back to the log body:<br>**Deep learning will be used to generate a new in silico spectral library** → DIA-NN;<br>a subsequent **Loading spectral library** line without that message → User defined speclib<br>Internally stored per RT/IM/MS2_int, flattened to a single string by post-processing     |
 | scan_window              |       Parsed from line **Scan window radius set to X** (always taken from the log body, both with and<br>without --cfg)      |
@@ -297,7 +297,7 @@ Example [here](https://github.com/Proteobench/ProteoBench/blob/main/test/params/
 | min_precursor_charge     |       Not parsed if X!Tandem is used <br> parsed from **sage_precursor_charge** if Sage is used       |
 | max_precursor_charge     |       Parsed from either **sage_precursor_charge** or **spectrum, maximum parent charge**, depending on search engine used      |
 | quantification_method    |       Not parsed      |
-| abundance_normalization_ions | Parsed from **mcqr_normalization_method** (both X!Tandem and Sage paths)      |
+| abundance_normalization_ions | Parsed from **mcqr_normalization_method** (both X!Tandem and Sage paths); the exported `area` is MCQR's normalized `areanorm`. `no.norm` → `No normalization` |
 | protein_inference        |       Not parsed      |
 | predictors_library       |       Not parsed      |
 | scan_window              |       Not parsed      |
@@ -333,7 +333,7 @@ Example [here](https://github.com/Proteobench/ProteoBench/blob/main/test/params/
 | min_fragment_mz          |   Not parsed    |
 | max_fragment_mz          |   Not parsed    |
 | quantification_method    |      Not parsed       |
-| abundance_normalization_ions | Not parsed       |
+| abundance_normalization_ions | Fixed to `No normalization`: ProteoBench scores evidence.txt **Intensity**, which MaxLFQ normalization (**lfqNormType**) does not change |
 | protein_inference        |      Not parsed       |
 | predictors_library       |      Not parsed       |
 | scan_window              |      Not parsed       |
@@ -376,7 +376,7 @@ Example version file [here](https://github.com/Proteobench/ProteoBench/blob/main
 | min_fragment_mz          |   Not parsed    |
 | max_fragment_mz          |   Not parsed    |
 | quantification_method    |      FlashLFQ (fixed)       |
-| abundance_normalization_ions | Parsed from **SearchParameters.Normalize** (bool)       |
+| abundance_normalization_ions | **SearchParameters.Normalize** → `No normalization` / `Normalization enabled` |
 | protein_inference        |      `Parsimony` if **SearchParameters.DoParsimony** is True, otherwise not parsed (`None`)       |
 | predictors_library       |      Not parsed       |
 | scan_window              |      Not parsed       |
@@ -447,7 +447,7 @@ Example [here](https://github.com/Proteobench/ProteoBench/blob/main/test/params/
 | min_precursor_charge     |      Parsed from **CHARGE** in the **paramMap** section if Mascot is used<br>Parsed from **minChargeSearched** in the **paramMap** section if X!Tandem is used       |
 | max_precursor_charge     |      Parsed from **CHARGE** in the **paramMap** section if Mascot is used<br>Parsed from **maxChargeSearched** in the **paramMap** section if X!Tandem is used       |
 | quantification_method    |      Parsed from **quantMethod** type in the **quantitationConfig** section (both Mascot and X!Tandem)       |
-| abundance_normalization_ions | Parsed from **quantitationConfig.lfqConfig.masterMapCreationConfig.normalizationMethod**       |
+| abundance_normalization_ions | Parsed from **quantitationConfig.lfqConfig.masterMapCreationConfig.normalizationMethod** (sets the exported `abundance_` columns); `NONE` → `No normalization` |
 | protein_inference        |      Not parsed       |
 | predictors_library       |      Not parsed       |
 | scan_window              |      Not parsed       |
@@ -557,7 +557,7 @@ Example [here](https://github.com/Proteobench/ProteoBench/blob/main/test/params/
 | min_precursor_charge     |      Parsed as the minimal charge state found in **peptide_charge_states** on **Search settings and infos** sheet       |
 | max_precursor_charge     |      Parsed as the maximal charge state found in **peptide_charge_states** on **Search settings and infos** sheet       |
 | quantification_method    |      Not parsed       |
-| abundance_normalization_ions | Not parsed       |
+| abundance_normalization_ions | **peptide stat apply normalization** in the **Quant config** sheet → `No normalization` / `Normalization enabled` |
 | protein_inference        |      Parsed from the row containing **"peptides selection method"** on the **Quant config** sheet (lowercased); not parsed if that row is absent      |
 | predictors_library       |      Not parsed       |
 | scan_window              |      Not parsed       |
@@ -591,7 +591,7 @@ Example sdrf [here](https://github.com/Proteobench/ProteoBench/blob/main/test/pa
 | min_precursor_charge     |      Parsed from **min_precursor_charge** from the json file       |
 | max_precursor_charge     |      Parsed from **max_precursor_charge** from the json file       |
 | quantification_method    |      Parsed from **quantification_method** from the json file       |
-| abundance_normalization_ions | Parsed from **normalize** from the json file (coerced to bool)   |
+| abundance_normalization_ions | Fixed to `No normalization`: the scored msstats input `Intensity` is never normalized (ProteomicsLFQ skips normalization when writing MSstats output; **normalize** only reaches TMT; DIA-NN output is converted from the raw `Precursor.Quantity`) |
 | protein_inference        |      Parsed from **protein_inference_method** from the json file        |
 | predictors_library       |      Not parsed       |
 | scan_window              |      Not parsed       |
@@ -623,7 +623,7 @@ Example [here](https://github.com/Proteobench/ProteoBench/blob/main/test/params/
 | min_precursor_charge     |      Parsed as first value from **precursor_charge** list       |
 | max_precursor_charge     |      Parsed as last value from **precursor_charge** list       |
 | quantification_method    |      Parsed from **lfq_settings** in the **quant** section in the config       |
-| abundance_normalization_ions | Not parsed       |
+| abundance_normalization_ions | Fixed to `No normalization`: Sage LFQ has no normalization setting |
 | protein_inference        |      Not parsed        |
 | predictors_library       |      Not parsed       |
 | scan_window              |      Not parsed       |
@@ -659,7 +659,7 @@ Example [here](https://github.com/Proteobench/ProteoBench/blob/main/test/params/
 | min_fragment_mz          |   Not parsed    |
 | max_fragment_mz          |   Not parsed    |
 | quantification_method    |     Parsed from line **Quantity MS Level: X**        |
-| abundance_normalization_ions | Parsed from line **Cross-Run Normalization: X**       |
+| abundance_normalization_ions | **Cross-Run Normalization: False** → `No normalization`; **True** → `Cross-run (<Normalization Strategy>)`, e.g. `Cross-run (Automatic)` |
 | protein_inference        |     Parsed from line **Inference Algorithm: X**        |
 | predictors_library       |     Not parsed        |
 | scan_window              |     Parsed from line **XIC IM Extraction Window: X**        |

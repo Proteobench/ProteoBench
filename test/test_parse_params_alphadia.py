@@ -28,3 +28,15 @@ def test_extract_params(file):
     print(f"Expected: {expected}")
     print(f"Actual: {actual}")
     assert expected.equals(actual)
+
+
+@pytest.mark.parametrize(
+    "fname,expected",
+    [
+        ("log_alphadia_1.12.txt", "DirectLFQ"),  # v1: normalize_lfq: True
+        ("alphadia_weird_lengths.txt", "DirectLFQ"),  # v2: normalize_directlfq: True
+        ("AlphaDIA_ranges_weird.txt", "No normalization"),  # v2: normalize_directlfq: False [user defined]
+    ],
+)
+def test_normalization_switch(fname, expected):
+    assert alphadia_params.extract_params(TESTDATA_DIR / fname).abundance_normalization_ions == expected

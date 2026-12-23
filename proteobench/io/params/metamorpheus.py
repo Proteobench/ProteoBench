@@ -326,7 +326,9 @@ def extract_params(
     params.enable_match_between_runs = bool(settings["SearchParameters"]["MatchBetweenRuns"])
     params.quantification_method = "FlashLFQ"
     params.protein_inference = "Parsimony" if settings["SearchParameters"]["DoParsimony"] == True else None
-    params.abundance_normalization_ions = True if settings["SearchParameters"]["Normalize"] == True else False
+    params.abundance_normalization_ions = (
+        "Normalization enabled" if settings["SearchParameters"]["Normalize"] == True else "No normalization"
+    )
     params.ident_fdr_psm = "{}".format(settings["CommonParameters"]["QValueThreshold"])
     params.ident_fdr_peptide = None
     params.ident_fdr_protein = None

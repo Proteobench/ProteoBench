@@ -345,7 +345,16 @@ def read_spectronaut_settings(
     )  # "Quantity MS Level:" or "Protein LFQ Method:" or "Quantity Type:"
     params.protein_inference = extract_value(lines, "Inference Algorithm:")  # or Protein Inference Workflow:
     params.predictors_library = None
-    params.abundance_normalization_ions = extract_value(lines, "Cross-Run Normalization:")
+    # "Normalization Strategy" (Automatic / Global / Local) only applies when cross-run normalization is on.
+    # Anchored, so "Input Normalization Strategy:" (a different setting) does not match.
+    cross_run = extract_value(lines, "Cross-Run Normalization:")
+    if cross_run == "False":
+        params.abundance_normalization_ions = "No normalization"
+    elif cross_run == "True":
+        strategy = extract_value_regex(lines, "^Normalization Strategy:")
+        params.abundance_normalization_ions = f"Cross-run ({strategy})" if strategy else "Cross-run"
+    else:
+        params.abundance_normalization_ions = cross_run
     params.fill_none()
     return params
 

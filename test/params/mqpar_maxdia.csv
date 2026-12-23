@@ -24,7 +24,7 @@ min_fragment_mz,
 max_fragment_mz,
 quantification_method,7
 protein_inference,
-abundance_normalization_ions,
+abundance_normalization_ions,No normalization
 predictors_library,Predicted by MaxQuant
 scan_window,
 semi_enzymatic,False

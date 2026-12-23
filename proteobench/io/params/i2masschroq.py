@@ -26,6 +26,23 @@ XTANDEM_TERMINUS = {"[": "N-term", "]": "C-term", "^": "N-term", "$": "C-term"}
 SAGE_TERMINUS = {"[": "Protein N-term", "]": "Protein C-term", "^": "N-term", "$": "C-term"}
 
 
+def _normalization(method: str) -> str:
+    """
+    Name the MCQR normalization of the exported ``area`` (proteobench_export.tsv takes ``areanorm``).
+
+    Parameters
+    ----------
+    method : str
+        The ``mcqr_normalization_method`` value; ``no.norm`` leaves the area raw.
+
+    Returns
+    -------
+    str
+        The method name, or ``No normalization`` for ``no.norm``.
+    """
+    return "No normalization" if str(method).strip() == "no.norm" else method
+
+
 def _homogenize_mods(raw_mods: str, sep: str = ";") -> str:
     """Map raw modification strings to ProForma-like format.
 
@@ -173,7 +190,7 @@ def _extract_xtandem_params(
         max_mods=None,
         min_precursor_charge=None,
         max_precursor_charge=int(params.loc["spectrum, maximum parent charge"]),
-        abundance_normalization_ions=params.loc["mcqr_normalization_method"],
+        abundance_normalization_ions=_normalization(params.loc["mcqr_normalization_method"]),
     )
     params.fill_none()
     return params
@@ -253,7 +270,7 @@ def _extract_sage_params(
         max_mods=int(params.loc["sage_database_max_variable_mods"]),  # 2
         min_precursor_charge=int(min_precursor_charge),
         max_precursor_charge=int(max_precursor_charge),
-        abundance_normalization_ions=params.loc["mcqr_normalization_method"],
+        abundance_normalization_ions=_normalization(params.loc["mcqr_normalization_method"]),
         json_file=json_file,
     )
     params.fill_none()

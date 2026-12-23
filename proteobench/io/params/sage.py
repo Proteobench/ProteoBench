@@ -141,6 +141,8 @@ def extract_params(
     params.max_precursor_charge = int(data["precursor_charge"][1])
     params.enable_match_between_runs = True
     params.quantification_method = data["quant"]["lfq_settings"]
+    # Sage LFQ has no normalization setting; the lfq.tsv intensities are not normalized.
+    params.abundance_normalization_ions = "No normalization"
 
     params.fill_none()
     return params

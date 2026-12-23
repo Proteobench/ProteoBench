@@ -30,6 +30,7 @@ from proteobench.validation.checks import (
     check_charge_range,
     check_enzyme,
     check_fdr_psm,
+    check_fragpipe_entrapment_fasta,
     check_mass_tolerances,
     check_max_modifications,
     check_modifications,
@@ -315,5 +316,19 @@ DENOVO_PROFILE = ValidationProfile(
     ],
 )
 
+ENTRAPMENT_PROFILE = ValidationProfile(
+    name="entrapment",
+    description="Entrapment modules: the quant checks plus a check that FragPipe searched the right FASTA.",
+    checks=[
+        *QUANT_LFQ_PROFILE.checks,
+        Check(
+            "fragpipe_entrapment_fasta",
+            lambda ctx: check_fragpipe_entrapment_fasta(ctx.input_format, ctx.extras.get("fasta_path")),
+            "FragPipe searched the FragPipe-specific entrapment FASTA (file name check).",
+        ),
+    ],
+)
+
 register_profile(QUANT_LFQ_PROFILE, overwrite=True)
+register_profile(ENTRAPMENT_PROFILE, overwrite=True)
 register_profile(DENOVO_PROFILE, overwrite=True)

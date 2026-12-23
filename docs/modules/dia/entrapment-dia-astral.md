@@ -86,8 +86,9 @@ of 2 Th isolating and fragmenting precursors from 380–980 m/z; 25% normalized 
 Do not rename the downloaded raw files.
 ```
 
-The entrapment FASTA (`ProteoBenchFASTA_Entrapment_Human_with_contaminants_entrapment_pep.txt`) is
-available from the ProteoBench server. It contains human peptide sequences alongside a matched set
+The entrapment FASTA
+([`ProteoBenchFASTA_Entrapment_Human_with_contaminants_entrapment_pep.zip`](https://proteobench.cubimed.rub.de/fasta/ProteoBenchFASTA_Entrapment_Human_with_contaminants_entrapment_pep.zip))
+is available from the ProteoBench server. It contains human peptide sequences alongside a matched set
 of entrapment peptides (suffixed `_p_target` for classification). **This file is pre-digested — do
 not apply enzymatic digestion in your search engine settings.**
 
@@ -116,22 +117,9 @@ with an error rather than silently ignoring it.
 ## Run your workflow
 
 The module currently accepts DIA-NN, FragPipe, AlphaDIA, Spectronaut and MuMDIA output (or a Custom
-tab-delimited format). Use the suggested parameters below for a fair comparison between tools, then
-follow [Your First Submission](../../your-first-submission/index.md) to upload, inspect, and (if
-you'd like) submit your results publicly.
-
-**Table: suggested parameters**
-
-| Parameter | Value |
-|---|---|
-| PSM / precursor FDR | 0.01 |
-| Spectral library | Predicted from entrapment FASTA |
-| Digestion | **None** (FASTA is pre-digested) |
-| Fixed modifications | Carbamidomethylation (C) |
-| Variable modifications | Methionine oxidation (M), optional. No other variable modification is supported. |
-| Precursor charge range | 1–5 |
-| Precursor m/z range | 400–1000 |
-| Fragment m/z range | 100–1800 |
+tab-delimited format). Follow the [critical requirements](#critical-requirements-before-running)
+above, then follow [Your First Submission](../../your-first-submission/index.md) to upload, inspect,
+and (if you'd like) submit your results publicly.
 
 ## Tool-specific setup
 
@@ -151,16 +139,20 @@ Requires FragPipe 25 or later, in which FragDIA searches and quantifies DIA data
 start from the built-in DIA-PredLib workflow: FragCast predicts a spectral library from the FASTA,
 and FragDIA searches the runs against it.
 
-Add decoys to the entrapment FASTA yourself, not with "Add decoys" in the Database tab: FragPipe
-reverses each whole entry, which moves the C-terminal K or R of these pre-digested peptides to the
-N-terminus (see [this FragPipe issue](https://github.com/Nesvilab/FragPipe/issues/2847)). Instead,
-write a decoy for each entry that reverses every residue except the C-terminal one, and add `rev_`
-(FragPipe's default decoy prefix) to its header. For example, in Python (replace the file names
-with your own):
+Use the FragPipe-specific entrapment FASTA, which already contains decoys:
+[`ProteoBenchFASTA_Entrapment_FragPipe_decoys.zip`](https://proteobench.cubimed.rub.de/fasta/ProteoBenchFASTA_Entrapment_FragPipe_decoys.zip).
+Do not rename the unzipped `ProteoBenchFASTA_Entrapment_FragPipe_decoys.fasta`: on public submission,
+ProteoBench checks the FASTA file name recorded in `fragpipe.workflow` and flags any other name.
+Do not use "Add decoys" in the Database tab: FragPipe reverses each whole entry, which moves the
+C-terminal K or R of these pre-digested peptides to the N-terminus (see
+[this FragPipe issue](https://github.com/Nesvilab/FragPipe/issues/2847)). In the provided FASTA,
+each decoy reverses every residue of its target except the C-terminal one, and its header carries
+the `rev_` prefix (FragPipe's default decoy prefix). It was made from the entrapment FASTA with
+this Python code:
 
 ```python
 entries = []
-with open("entrapment.fasta") as fasta:  # the entrapment FASTA
+with open("ProteoBenchFASTA_Entrapment_Human_with_contaminants_entrapment_pep.fasta") as fasta:
     for line in fasta:
         line = line.strip()
         if line.startswith(">"):
@@ -168,7 +160,7 @@ with open("entrapment.fasta") as fasta:  # the entrapment FASTA
         elif line:
             entries[-1][1] += line
 
-with open("entrapment_decoys.fasta", "w") as out:  # targets, then decoys
+with open("ProteoBenchFASTA_Entrapment_FragPipe_decoys.fasta", "w") as out:  # targets, then decoys
     for header, sequence in entries:
         out.write(f">{header}\n{sequence}\n")
     for header, sequence in entries:
@@ -176,31 +168,23 @@ with open("entrapment_decoys.fasta", "w") as out:  # targets, then decoys
 ```
 
 1. In the Workflow tab, load the built-in DIA-PredLib workflow and add the three raw files.
-2. In the Database tab, select the FASTA with decoys. Do not add contaminants.
-3. In the MSFragger tab, select the `nocleavage` enzyme (no in-silico digestion), uncheck "Clip
-   N-term M", and keep "Peptide length" at 7–35. Keep carbamidomethylation of C (57.02146) as the
-   fixed modification and methionine oxidation as the only variable modification: uncheck protein
-   N-terminal acetylation (42.0106 on `[^`). Set the precursor charge range to 1–5 and "Precursor
-   m/z (Th)" to 400–1000. MSFragger does not search the runs in DIA-PredLib ("Run MSFragger" is
-   unchecked), so these settings are greyed out: check "Run MSFragger" to edit them, and uncheck it
-   again afterwards. The digestion, peptide length and modification settings of this tab still
-   define the peptides of the predicted library.
-4. In the Library Builder tab, under Predicted Library, set "Min precursor charge" to 1, "Max
-   precursor charge" to 5, "Min precursor m/z" to 400 and "Max precursor m/z" to 1000, and enter
-   `--min-frag-mz 100` in "Cmd line opts". FragCast has no option for a maximum fragment m/z, so the
-   upper fragment m/z of 1800 suggested above cannot be set.
-5. In the FragDIA panel of the Quant tab, keep the run-specific and global precursor q-value
-   thresholds at 0.01, and set the run-specific and global peptide and protein q-value thresholds
-   to 1, so that peptides and proteins are not filtered: this module evaluates the precursor-level
-   FDR. Keep "Include decoys in reports" unchecked (the default).
-6. Upload `combined_precursor.tsv` from the `dia-quant-output` folder for scoring, and the
+2. In the Database tab, select the FragPipe-specific FASTA (unzipped, not renamed). Do not add
+   decoys or contaminants.
+3. In the MSFragger tab, select the `nocleavage` enzyme (no in-silico digestion) and uncheck "Clip
+   N-term M". Keep carbamidomethylation of C (57.02146) as the fixed modification and methionine
+   oxidation as the only variable modification: uncheck protein N-terminal acetylation (42.0106 on
+   `[^`). MSFragger does not search the runs in DIA-PredLib ("Run MSFragger" is unchecked), so these
+   settings are greyed out: check "Run MSFragger" to edit them, and uncheck it again afterwards. The
+   digestion and modification settings of this tab still define the peptides of the predicted
+   library.
+4. Upload `combined_precursor.tsv` from the `dia-quant-output` folder for scoring, and the
    `fragpipe.workflow` file that FragPipe saves in the results folder for public submission.
 
 ProteoBench reads `Global Precursor Q Value` as the Q-value, together with `Peptide Sequence`,
 `Modified Sequence`, `Charge` and `Protein` (concatenated with `Mapped Proteins`). Decoy rows, if
 present, are removed: rows whose `Is Decoy` is true or whose `Protein` starts with `rev_`. Of the
-parameters read from `fragpipe.workflow`, the peptide- and protein-level FDR are not reported,
-because a q-value threshold of 1 filters nothing, and neither are the allowed missed cleavages,
+parameters read from `fragpipe.workflow`, the peptide- and protein-level FDR are not reported when
+their q-value threshold is 1, because that filters nothing, and neither are the allowed missed cleavages,
 because the `nocleavage` enzyme does not cleave. The minimum fragment m/z is read from
 `--min-frag-mz`.
 :::

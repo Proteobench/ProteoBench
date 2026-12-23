@@ -137,13 +137,6 @@ In FragPipe 25, FragDIA is the default DIA quantification engine and DIA-NN is n
 5. Upload `combined_precursor.tsv` from the `dia-quant-output` folder for scoring, and the
    `fragpipe.workflow` file that FragPipe saves in the results folder for public submission.
 
-To predict the library with transfer learning instead, load the built-in DIA-TL-PredLib_Phospho
-workflow and remove phosphorylation from it: uncheck the STY +79.96633 variable modification in
-MSFragger, clear "Target modifications" in FragDIA, and turn off PTMProphet. Then set three more
-settings as in DIA-PredLib: the precursor m/z range of the predicted library to 300–1800,
-"Write calibrated mzML" in MSFragger unchecked, and `--minPepLen 8` in "Cmd line opts" under
-"FDR filter and report" in the Validation tab.
-
 ProteoBench reads `Peptide Sequence`, `Modified Sequence`, `Charge`, `Protein` — concatenated with
 `Mapped Proteins` — and the `<run> Intensity` columns of `combined_precursor.tsv`. The file must
 have the `Global Precursor Q Value` column, which only FragDIA writes, so IonQuant's

@@ -278,9 +278,9 @@ FragNovo is the *de novo* sequencing engine of FragPipe 25.
    FragNovo needs an mzML input here.
 2. Load the mzML file in FragPipe as DDA data.
 3. Enable FragNovo and turn off the other steps (MSFragger, validation, quantification).
-4. In FragNovo, use the DDA model with the built-in weights, a precursor mass tolerance of 20 ppm,
-   and an isotope error range of 0 to 1. Leave "Use RT" off: it needs a retention-time
-   calibration from MSBooster, which does not run without MSFragger.
+4. In FragNovo, use the DDA model with built-in weights: fine-tuning trains on PSMs of the benchmark spectra
+   themselves. Leave "Use RT" off: it needs a retention-time calibration from MSBooster, which
+   does not run without MSFragger.
 5. Upload `<run>.denovo.tsv` from the `FragNovo` folder of the results for scoring, and the
    `fragpipe.workflow` file that FragPipe saves in the results folder for public submission.
 

@@ -117,22 +117,9 @@ with an error rather than silently ignoring it.
 ## Run your workflow
 
 The module currently accepts DIA-NN, FragPipe, AlphaDIA, Spectronaut and MuMDIA output (or a Custom
-tab-delimited format). Use the suggested parameters below for a fair comparison between tools, then
-follow [Your First Submission](../../your-first-submission/index.md) to upload, inspect, and (if
-you'd like) submit your results publicly.
-
-**Table: suggested parameters**
-
-| Parameter | Value |
-|---|---|
-| PSM / precursor FDR | 0.01 |
-| Spectral library | Predicted from entrapment FASTA |
-| Digestion | **None** (FASTA is pre-digested) |
-| Fixed modifications | Carbamidomethylation (C) |
-| Variable modifications | Methionine oxidation (M), optional. No other variable modification is supported. |
-| Precursor charge range | 1–5 |
-| Precursor m/z range | 400–1000 |
-| Fragment m/z range | 100–1800 |
+tab-delimited format). Follow the [critical requirements](#critical-requirements-before-running)
+above, then follow [Your First Submission](../../your-first-submission/index.md) to upload, inspect,
+and (if you'd like) submit your results publicly.
 
 ## Tool-specific setup
 
@@ -183,30 +170,21 @@ with open("ProteoBenchFASTA_Entrapment_FragPipe_decoys.fasta", "w") as out:  # t
 1. In the Workflow tab, load the built-in DIA-PredLib workflow and add the three raw files.
 2. In the Database tab, select the FragPipe-specific FASTA (unzipped, not renamed). Do not add
    decoys or contaminants.
-3. In the MSFragger tab, select the `nocleavage` enzyme (no in-silico digestion), uncheck "Clip
-   N-term M", and keep "Peptide length" at 7–35. Keep carbamidomethylation of C (57.02146) as the
-   fixed modification and methionine oxidation as the only variable modification: uncheck protein
-   N-terminal acetylation (42.0106 on `[^`). Set the precursor charge range to 1–5 and "Precursor
-   m/z (Th)" to 400–1000. MSFragger does not search the runs in DIA-PredLib ("Run MSFragger" is
-   unchecked), so these settings are greyed out: check "Run MSFragger" to edit them, and uncheck it
-   again afterwards. The digestion, peptide length and modification settings of this tab still
-   define the peptides of the predicted library.
-4. In the Library Builder tab, under Predicted Library, set "Min precursor charge" to 1, "Max
-   precursor charge" to 5, "Min precursor m/z" to 400 and "Max precursor m/z" to 1000, and enter
-   `--min-frag-mz 100` in "Cmd line opts". FragCast has no option for a maximum fragment m/z, so the
-   upper fragment m/z of 1800 suggested above cannot be set.
-5. In the FragDIA panel of the Quant tab, keep the run-specific and global precursor q-value
-   thresholds at 0.01, and set the run-specific and global peptide and protein q-value thresholds
-   to 1, so that peptides and proteins are not filtered: this module evaluates the precursor-level
-   FDR. Keep "Include decoys in reports" unchecked (the default).
-6. Upload `combined_precursor.tsv` from the `dia-quant-output` folder for scoring, and the
+3. In the MSFragger tab, select the `nocleavage` enzyme (no in-silico digestion) and uncheck "Clip
+   N-term M". Keep carbamidomethylation of C (57.02146) as the fixed modification and methionine
+   oxidation as the only variable modification: uncheck protein N-terminal acetylation (42.0106 on
+   `[^`). MSFragger does not search the runs in DIA-PredLib ("Run MSFragger" is unchecked), so these
+   settings are greyed out: check "Run MSFragger" to edit them, and uncheck it again afterwards. The
+   digestion and modification settings of this tab still define the peptides of the predicted
+   library.
+4. Upload `combined_precursor.tsv` from the `dia-quant-output` folder for scoring, and the
    `fragpipe.workflow` file that FragPipe saves in the results folder for public submission.
 
 ProteoBench reads `Global Precursor Q Value` as the Q-value, together with `Peptide Sequence`,
 `Modified Sequence`, `Charge` and `Protein` (concatenated with `Mapped Proteins`). Decoy rows, if
 present, are removed: rows whose `Is Decoy` is true or whose `Protein` starts with `rev_`. Of the
-parameters read from `fragpipe.workflow`, the peptide- and protein-level FDR are not reported,
-because a q-value threshold of 1 filters nothing, and neither are the allowed missed cleavages,
+parameters read from `fragpipe.workflow`, the peptide- and protein-level FDR are not reported when
+their q-value threshold is 1, because that filters nothing, and neither are the allowed missed cleavages,
 because the `nocleavage` enzyme does not cleave. The minimum fragment m/z is read from
 `--min-frag-mz`.
 :::

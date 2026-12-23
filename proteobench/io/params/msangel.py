@@ -165,9 +165,12 @@ def extract_params_mascot_specific(search_params: list, input_params: ProteoBenc
 
         if "quantitationConfig" in each_search_params:
             input_params.quantification_method = each_search_params["quantitationConfig"]["quantMethod"]["type"]
-            input_params.abundance_normalization_ions = each_search_params["quantitationConfig"]["lfqConfig"][
-                "masterMapCreationConfig"
-            ]["normalizationMethod"]["value"]
+            # Master-map normalization sets the exported abundance_ columns (MSAngel runs no
+            # Proline post-processing that would reset them); NONE means it is off.
+            method = each_search_params["quantitationConfig"]["lfqConfig"]["masterMapCreationConfig"][
+                "normalizationMethod"
+            ]["value"]
+            input_params.abundance_normalization_ions = "No normalization" if method == "NONE" else method
     return input_params
 
 
@@ -253,9 +256,12 @@ def extract_params_xtandem_specific(search_params: list, input_params: ProteoBen
 
         if "quantitationConfig" in each_search_params:
             input_params.quantification_method = each_search_params["quantitationConfig"]["quantMethod"]["type"]
-            input_params.abundance_normalization_ions = each_search_params["quantitationConfig"]["lfqConfig"][
-                "masterMapCreationConfig"
-            ]["normalizationMethod"]["value"]
+            # Master-map normalization sets the exported abundance_ columns (MSAngel runs no
+            # Proline post-processing that would reset them); NONE means it is off.
+            method = each_search_params["quantitationConfig"]["lfqConfig"]["masterMapCreationConfig"][
+                "normalizationMethod"
+            ]["value"]
+            input_params.abundance_normalization_ions = "No normalization" if method == "NONE" else method
     return input_params
 
 

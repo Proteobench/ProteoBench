@@ -21,6 +21,6 @@ min_precursor_charge,1
 max_precursor_charge,6
 quantification_method,"lfq_ratio_min: 1, max_lfq: True, mode: ms1_int_sum_apex"
 protein_inference,
-abundance_normalization_ions,
+abundance_normalization_ions,Delayed normalization
 postprocessing_performed,False
 postprocessing_description,

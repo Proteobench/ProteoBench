@@ -294,6 +294,9 @@ def extract_params(
     params.ident_fdr_peptide = None
     params.ident_fdr_protein = float(record.loc["proteinFdr"].squeeze())
     params.enable_match_between_runs = record.loc["matchBetweenRuns"].squeeze().lower() == "true"
+    # ProteoBench scores evidence.txt "Intensity", which MaxLFQ normalization (lfqNormType / lfqSkipNorm)
+    # never touches: that only changes the "LFQ intensity" columns of peptides.txt / proteinGroups.txt.
+    params.abundance_normalization_ions = "No normalization"
     _precursor_mass_tolerance = record.loc[
         pd.IndexSlice["parameterGroups", "parameterGroup", "mainSearchTol", :]
     ].squeeze()

@@ -141,8 +141,9 @@ def lookup_modification_name(
     """
     Look up a modification name by mass shift.
 
-    Each key is matched at its written precision, capped at 0.02 Da, so ``"+42"`` matches 42.0106
-    but not Trimethyl (42.047). When several keys match, the closest one wins.
+    Each key matches masses within half a unit of its last written decimal (``"+15.99"``: ±0.005 Da,
+    ``"+42"``: ±0.5 Da), capped at 0.02 Da and never tighter than ``tolerance``. So ``"+42"`` matches
+    42.0106 but not Trimethyl (42.047). When several keys match, the closest one wins.
     A residue-specific key (``"-17.026548@C"``) wins over the plain mass key when ``residue`` matches.
 
     Parameters
@@ -177,6 +178,7 @@ def lookup_modification_name(
             continue
         decimals = len(key.partition(".")[2])
         diff = abs(mass - key_mass)
+        # Half a unit in the key's last written decimal, capped at 0.02 Da (see docstring).
         if diff <= max(tolerance, min(0.5 * 10**-decimals, 0.02)) and (best_diff is None or diff < best_diff):
             best, best_diff = name, diff
     return best

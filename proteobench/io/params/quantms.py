@@ -213,7 +213,10 @@ def extract_params(
     # DIA runs carry its default but never use it, so MBR stays unparsed there.
     if pipeline_params["acquisition_method"] == "dda":
         params.enable_match_between_runs = not pipeline_params["targeted_only"]
-    params.abundance_normalization_ions = bool(pipeline_params["normalize"])
+    # ProteoBench scores the msstats_in Intensity, which is never normalized: ProteomicsLFQ skips
+    # normalization when it writes MSstats output, quantms passes `normalize` only to the TMT
+    # ProteinQuantifier, and DIA-NN output is converted from the raw Precursor.Quantity.
+    params.abundance_normalization_ions = "No normalization"
 
     # maybe (also) in sdrf infos?
     # params.quantification_method =

@@ -1038,14 +1038,31 @@ def _apply_legacy_settings(
         params.ident_fdr_protein = fragpipe_params.loc["diann.q-value"]
         params.ident_fdr_peptide = None
         params.ident_fdr_psm = fragpipe_params.loc["diann.q-value"]
-        params.abundance_normalization_ions = None
+        # Same flags and labels as the DIA-NN parser; no flag means DIA-NN's default.
+        # Newer workflows name the key diann.fragpipe.cmd-opts.
+        diann_opts = " ".join(
+            str(fragpipe_params.get(key, "")) for key in ("diann.fragpipe.cmd-opts", "diann.cmd-opts")
+        )
+        if "--no-norm" in diann_opts:
+            params.abundance_normalization_ions = "No normalization"
+        elif "--global-norm" in diann_opts:
+            params.abundance_normalization_ions = "Global normalization"
+        elif "--no-rt-norm" in diann_opts:
+            params.abundance_normalization_ions = "No RT-dependent normalization"
+        elif "--sig-norm" in diann_opts:
+            params.abundance_normalization_ions = "RT & signal-dep. normalization"
+        else:
+            params.abundance_normalization_ions = "RT-dependent normalization"
 
     else:
         phi_report_cmd = fragpipe_params.loc["phi-report.filter"]
         params.ident_fdr_psm, params.ident_fdr_peptide, params.ident_fdr_protein = parse_phi_report_filters(
             phi_report_cmd
         )
-        params.abundance_normalization_ions = False if fragpipe_params.loc["ionquant.normalization"] == "0" else True
+        # IonQuant only has an on/off switch, no method choice.
+        params.abundance_normalization_ions = (
+            "No normalization" if fragpipe_params.loc["ionquant.normalization"] == "0" else "Normalization enabled"
+        )
 
     # Precursor charge settings
     if fragpipe_params.loc["msfragger.override_charge"] == "true":

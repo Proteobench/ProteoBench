@@ -3,7 +3,7 @@ proteomeXchange repository JPST003358 or you can download them from the ProteoBe
 
 **It is imperative not to rename the files once downloaded!**
 
-Download the zipped FASTA file [here](https://proteobench.cubimed.rub.de/fasta/ProteoBenchFASTA_Distler_PYE.zip).
+Download the zipped FASTA file here: [ProteoBenchFASTA_MixedSpecies_HYE.zip](https://proteobench.cubimed.rub.de/fasta/ProteoBenchFASTA_MixedSpecies_HYE.zip).
 The fasta file provided for this module contains the three species
 present in the samples **and contaminant proteins**.
 

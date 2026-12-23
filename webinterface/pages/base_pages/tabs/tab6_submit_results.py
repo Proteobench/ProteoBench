@@ -59,11 +59,25 @@ def load_user_parameters(variables, ionmodule, user_input) -> Any:
         )
         st.session_state[variables.params_json_dict] = params.__dict__ if hasattr(params, "__dict__") else params
 
-    except KeyError:
-        st.error(
-            "Parsing of meta parameters file for this software is not supported yet.",
-            icon="🚨",
-        )
+    except KeyError as e:
+        input_f = user_input["input_format"]
+        missing_setting = e.args[0] if e.args else None
+        if input_f not in getattr(ionmodule, "EXTRACT_PARAMS_DICT", {input_f: None}):
+            message = f"Parsing of meta parameters files from {input_f} is not supported yet."
+        elif isinstance(missing_setting, str):
+            # A parser looked up a setting by name and the file does not have it.
+            message = (
+                f"The uploaded parameter file lacks an expected setting (`{missing_setting}`). "
+                f"It may come from a {input_f} version that is not supported yet, or it may not be "
+                f"the parameter file {input_f} writes for this run. Please check that you uploaded the right file."
+            )
+        else:
+            # A parser met a setting value it cannot translate (e.g. an unknown option index).
+            message = (
+                f"The uploaded parameter file holds a setting value that could not be interpreted "
+                f"(`{missing_setting!r}`). Make sure you provided a meta parameters file produced by {input_f}."
+            )
+        st.error(message, icon="🚨")
     except Exception as e:
         input_f = user_input["input_format"]
         st.error(
@@ -344,6 +358,11 @@ def clear_highlight_column(all_datapoints_submission: str) -> None:
             df.drop(col, inplace=True, axis=1)
 
 
+def _is_empty(value) -> bool:
+    """Return True for values that all mean "not set" (None, NaN, "", "[MISSING]")."""
+    return value is None or str(value) in ("", "nan", "None", "[MISSING]")
+
+
 def compare_dictionaries(old_dict, new_dict):
     """
     Generate a human-readable string describing differences between two dictionaries.
@@ -368,7 +387,7 @@ def compare_dictionaries(old_dict, new_dict):
     for key in all_keys:
         old_value = old_dict.get(key, "[MISSING]")
         new_value = new_dict.get(key, "[MISSING]")
-        if str(old_value) != str(new_value) and not (old_value is None and new_value == "[MISSING]"):
+        if str(old_value) != str(new_value) and not (_is_empty(old_value) and _is_empty(new_value)):
             changes.append(f"- **{key}**: `{old_value}` → `{new_value}`")
 
     if changes:

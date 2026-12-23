@@ -11,7 +11,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from proteobench.datapoint.denovo_datapoint import summarize_prediction_status
+from proteobench.datapoint.denovo_datapoint import (
+    PREDICTION_STATUS_COLUMNS,
+    predicted_rows,
+    summarize_prediction_status,
+)
 from proteobench.io.parsing.parse_settings import ParseSettingsDeNovo, parse_peptidoform_or_none
 
 
@@ -110,6 +114,16 @@ def test_status_does_not_change_what_is_scored(settings):
     df = settings.mark_prediction_status(_joined(settings, [1, 2, 3, 4, 5, 6, 7, 8]))
     scored = df["prediction_status"] == "scored"
     assert np.array_equal(scored.to_numpy(), df["peptidoform"].notna().to_numpy())
+
+
+def test_status_columns_do_not_drop_scored_rows_from_the_in_depth_metrics(settings):
+    # The PTM and spectrum metrics keep the rows without a missing value. The empty
+    # unscored_prediction of a scored row must not count as one, or no row is left.
+    df = settings.mark_prediction_status(_joined(settings, [1, 2, 3, 4, 5, 6, 7, 8]))
+    assert predicted_rows(df)["spectrum_id"].tolist() == [1]
+    assert predicted_rows(df.drop(columns=PREDICTION_STATUS_COLUMNS)).equals(
+        predicted_rows(df).drop(columns=PREDICTION_STATUS_COLUMNS)
+    )
 
 
 def test_summary_counts_and_examples(settings):

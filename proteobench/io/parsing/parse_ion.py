@@ -394,9 +394,98 @@ def _load_sage(input_csv: str) -> pd.DataFrame:
     return df
 
 
+#: Column FragDIA adds to ``combined_precursor.tsv`` when it reports decoys (``fragdia.report-decoys=true``).
+_FRAGDIA_DECOY_COLUMN = "Is Decoy"
+
+#: FragPipe's default decoy tag (``database.decoy-tag``). FragDIA names the decoys it generates
+#: ``rev_<target protein>``, and a FASTA decoy keeps its ``rev_`` entry name in IonQuant's ``combined_ion.tsv``.
+_FRAGPIPE_DECOY_PREFIX = "rev_"
+
+#: Text values of a decoy flag column that mean "decoy".
+_DECOY_FLAG_TRUE_VALUES = frozenset({"true", "t", "yes", "y", "1", "1.0"})
+
+
+def _decoy_flags_to_bool(flags: pd.Series) -> pd.Series:
+    """
+    Read a decoy flag column as booleans.
+
+    FragDIA writes ``true``/``false``, which pandas reads as a boolean column. A column that also
+    holds missing values, numbers or other spellings is read conservatively: only ``true``, ``t``,
+    ``yes``, ``y`` and ``1`` (any case) and non-zero numbers count as decoys; missing values do not.
+
+    Parameters
+    ----------
+    flags : pd.Series
+        The decoy flag column.
+
+    Returns
+    -------
+    pd.Series
+        True for decoy rows, with the same index.
+    """
+    if pd.api.types.is_bool_dtype(flags):
+        return flags.fillna(False).astype(bool)
+    if pd.api.types.is_numeric_dtype(flags):
+        return flags.fillna(0) != 0
+    return flags.astype(str).str.strip().str.lower().isin(_DECOY_FLAG_TRUE_VALUES)
+
+
+def _fragpipe_decoy_mask(input_data_frame: pd.DataFrame) -> pd.Series:
+    """
+    Flag the decoy rows of a FragPipe quantification table.
+
+    A row is a decoy when FragDIA's ``Is Decoy`` column is true or when its ``Protein`` starts with
+    FragPipe's default decoy tag ``rev_``. FragDIA writes decoys only with ``fragdia.report-decoys=true``,
+    which also adds the ``Is Decoy`` column, and names them ``rev_<target protein>``. IonQuant's
+    ``combined_ion.tsv`` and ``combined_modified_peptide.tsv`` hold no decoys unless Philosopher was
+    told to report them (``phi-report.print-decoys=true``); their ``Protein`` then starts with the decoy
+    tag. Only ``Protein`` is checked, not ``Mapped Proteins``, so a target peptide that also maps to a
+    decoy entry is kept. The ion loader (``_load_fragpipe``) and the peptidoform loader
+    (``parse_peptidoform._load_fragpipe``) both use this mask.
+
+    Parameters
+    ----------
+    input_data_frame : pd.DataFrame
+        The FragPipe table as read from disk, before ``Mapped Proteins`` is appended to ``Protein``.
+
+    Returns
+    -------
+    pd.Series
+        True for decoy rows, with the same index.
+    """
+    is_decoy = input_data_frame["Protein"].astype(str).str.startswith(_FRAGPIPE_DECOY_PREFIX)
+    if _FRAGDIA_DECOY_COLUMN in input_data_frame.columns:
+        is_decoy = is_decoy | _decoy_flags_to_bool(input_data_frame[_FRAGDIA_DECOY_COLUMN])
+    return is_decoy
+
+
 def _load_fragpipe(input_csv: str) -> pd.DataFrame:
     """
-    Load a FragPipe output file.
+    Load a FragPipe quantification table.
+
+    The DDA and DIA ion modules share this loader, which reads two layouts:
+
+    * IonQuant's ``combined_ion.tsv`` (FragPipe DDA), with modifications as delta masses
+      (``C[57.0215]``, ``n[42.0106]``).
+    * FragDIA's ``combined_precursor.tsv`` from the ``dia-quant-output`` folder (FragPipe 25 and
+      later for DIA), with modifications as UniMod tags (``C(UniMod:4)``, ``n(UniMod:1)``), as in
+      DIA-NN reports, and a modification without a UniMod accession as its mass (``S[+100.0000]``).
+
+    Both are loaded as is, apart from the decoy rows and the ``Protein`` column (below); missing
+    intensities stay NaN. The modifications are named by the ``[modifications_parser]`` of the TOML:
+    the DDA FragPipe TOMLs read delta masses, and the DIA FragPipe TOMLs read UniMod tags with the
+    names of the DIA-NN TOMLs and keep the mass tags. The DIA FragPipe TOMLs also list ``Global Precursor Q
+    Value``, a column only FragDIA writes, in their ``[mapper]``, so the DIA modules accept only
+    FragDIA's ``combined_precursor.tsv`` and reject a ``combined_ion.tsv`` when the columns are
+    validated.
+
+    Decoy rows are removed from both layouts (see ``_fragpipe_decoy_mask``): FragDIA reports its
+    decoys with ``fragdia.report-decoys=true``, and decoy proteins carry the species suffix of their
+    target, so they must not reach scoring. A table without decoys, the default output of both
+    tools, is returned with all its rows and its original index.
+
+    In both layouts the ``Mapped Proteins`` are appended to ``Protein`` (comma separated), so species
+    and contaminant flags are found in all proteins a peptide maps to.
 
     Parameters
     ----------
@@ -409,6 +498,9 @@ def _load_fragpipe(input_csv: str) -> pd.DataFrame:
         The loaded dataframe.
     """
     input_data_frame = pd.read_csv(input_csv, low_memory=False, sep="\t")
+    is_decoy = _fragpipe_decoy_mask(input_data_frame)
+    if is_decoy.any():
+        input_data_frame = input_data_frame.loc[~is_decoy].reset_index(drop=True)
     input_data_frame["Protein"] = input_data_frame["Protein"] + "," + input_data_frame["Mapped Proteins"].fillna("")
     return input_data_frame
 
@@ -428,6 +520,10 @@ def _load_wombat(input_csv: str) -> pd.DataFrame:
         The loaded dataframe.
     """
     input_data_frame = pd.read_csv(input_csv, low_memory=False, sep=",")
+    # FlashLFQ writes a peak shared by several peptides as "PEP1|PEP2"; it is not one precursor (#1164).
+    input_data_frame = input_data_frame[
+        ~input_data_frame["modified_peptide"].astype(str).str.contains("|", regex=False)
+    ].copy()
     mapper_path = os.path.join(os.path.dirname(__file__), "io_parse_settings/mapper.csv")
     mapper_df = pd.read_csv(mapper_path).set_index("gene_name")
     mapper = mapper_df["description"].to_dict()

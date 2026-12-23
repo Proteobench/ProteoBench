@@ -124,9 +124,13 @@ ProteoBench reads `shortname` (raw file name), `protein` (accessions and species
 3. **Do not add contaminants when adding decoys to the database.**
 4. Upload `combined_ion.tsv` for scoring, and `fragpipe.workflow` as the parameter file.
 
+The same steps apply to FragPipe 25: its LFQ-MBR workflow writes `combined_ion.tsv` in the same
+format as FragPipe 23.
+
 ProteoBench reads `Modified Sequence`, `Charge`, and `Protein` — concatenated with `Mapped Proteins`
-(FragPipe splits protein groups across these two columns) — from `combined_ion.tsv`; decoys are
-assumed already removed.
+(FragPipe splits protein groups across these two columns) — from `combined_ion.tsv`. Rows whose
+`Protein` starts with `rev_` are removed as decoys; with "Print decoys" unchecked under "FDR filter
+and report" in the Validation tab (the default), the file holds none.
 :::
 
 :::{dropdown} i2MassChroQ
@@ -168,6 +172,9 @@ expose this setting and aren't compatible.
    `Task<name>SearchTaskconfig.toml` (not the CLI config) and `allResults.txt` (used to parse the
    MetaMorpheus version). Order doesn't matter; an error shown after the first file disappears once
    the second is added.
+
+Peaks that FlashLFQ cannot assign to a single peptide (`Full Sequences Mapped` greater than 1) are
+removed before scoring, because they do not correspond to one precursor ion.
 :::
 
 :::{dropdown} MSAngel (work in progress)
@@ -221,6 +228,14 @@ ProteoBench reads `proteins`, `peptide`, and `charge` from `lfq.tsv`.
 Upload the `ProteomicsLFQ` (OpenMS) output named `<project-name>.sdrf_openms_design_msstats_in.csv`.
 Parameters for public submission are parsed from `versions.yml` and the `pipeline-info` step's
 `params_<timestamp>.json`. Several PTM-containing variants still need testing.
+:::
+
+:::{dropdown} WOMBAT
+Upload the WOMBAT `*.csv` output for scoring and the `config.yaml` as the parameter file.
+
+WOMBAT quantifies with FlashLFQ, which writes a peak shared by several peptides as one row with the
+sequences joined by `|` (for example `PEPAK|PEPBK`). These rows are removed before scoring, because
+they do not correspond to one precursor ion.
 :::
 
 :::{dropdown} Custom format

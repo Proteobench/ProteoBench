@@ -3,15 +3,26 @@ Module for parsing results data from various de novo sequencing engines.
 """
 
 import re
+from typing import Any
 
 import numpy as np
 import pandas as pd
 from pyteomics.mztab import MzTab
 
+from proteobench.io.parsing.parse_settings import parse_score_string
+
 # NovoB's Prediction.py writes each predicted sequence as the text "['" + sequence + "']" (string
 # concatenation, not a serialised list), using uppercase residues plus lowercase m/n/q/s/t/y for
 # modified residues.
 _NOVOB_SEQUENCE_RE = re.compile(r"\['([A-Za-z]*)'\]")
+
+# FragNovo (FragPipe 25 and later) writes its own columns after FragPipe's PSM columns (the default
+# output format), or alone (--output-format native). Only these are read, so both formats load and
+# the default output, about 1 GB for the module's MGF, stays small in memory.
+_FRAGNOVO_COLUMNS = ("spectrum_id", "prediction", "score", "candidate_rank", "AA_post_score")
+_FRAGNOVO_REQUIRED_COLUMNS = ("spectrum_id", "prediction", "score")
+_FRAGNOVO_MODIFICATION_RE = re.compile(r"\[[^\]]*\]")
+_FRAGNOVO_CHUNK_ROWS = 250_000
 
 
 def load_input_file(input_path: str, input_format: str, input_secondary: str = None) -> pd.DataFrame:
@@ -388,12 +399,119 @@ def _load_peaks(input_path: str) -> pd.DataFrame:
     return df
 
 
+def _fragnovo_position_scores(prediction: Any, aa_post_score: Any) -> Any:
+    """
+    Convert a FragNovo ``AA_post_score`` cell into one score per ProteoBench scored position.
+
+    FragNovo writes one posterior per residue and none for an N-terminal modification
+    (``n[43.0058]``), which sits on the first residue. ProteoBench scores a modified N-terminus as
+    a position of its own (`ParseSettingsDeNovo.get_length_peptidoform_with_nterm`), so that
+    position takes the score of the residue the modification sits on. Scores that do not line up
+    with the residues are returned as written, for `ParseSettingsDeNovo.drop_unscorable_rows` to
+    count.
+
+    Parameters
+    ----------
+    prediction : Any
+        The ``prediction`` cell, e.g. ``"n[42.0106]AHQRPC[57.0215]FR"``.
+    aa_post_score : Any
+        The ``AA_post_score`` cell: comma-separated numbers, or NaN when FragNovo wrote none.
+
+    Returns
+    -------
+    Any
+        The list of position scores, or NaN for an empty cell; the peptide score is then spread
+        over the positions by `ParseSettingsDeNovo.fill_missing_aa_scores`.
+
+    Raises
+    ------
+    ValueError
+        If the cell holds anything but comma-separated numbers (see `parse_score_string`).
+    """
+    if not isinstance(aa_post_score, str) or not aa_post_score.strip():
+        return np.nan
+
+    scores = parse_score_string(aa_post_score)
+    if scores and isinstance(prediction, str) and prediction.startswith("n["):
+        n_residues = sum(1 for char in _FRAGNOVO_MODIFICATION_RE.sub("", prediction) if char.isupper())
+        if len(scores) == n_residues:
+            scores = [scores[0]] + scores
+    return scores
+
+
+def _load_fragnovo(input_tsv: Any) -> pd.DataFrame:
+    """
+    Load a FragNovo ``<run>.denovo.tsv`` written by FragPipe 25 or later.
+
+    FragNovo writes up to five candidates per spectrum, ranked by ``candidate_rank``; only the
+    top-ranked candidate is kept. A spectrum none of whose candidates matches the precursor mass
+    is not written at all and counts as unpredicted. ``scan_number`` is not used: with an MGF input
+    it can keep a trailing quote, while ``spectrum_id`` always carries the spectrum title.
+
+    Parameters
+    ----------
+    input_tsv : Any
+        The path to the FragNovo output file, or a file-like object holding it.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per predicted spectrum with the columns ``spectrum_id``, ``prediction``,
+        ``score``, ``candidate_rank`` (when written) and ``AA_post_score``, the latter as a list
+        of floats per row (see `_fragnovo_position_scores`).
+
+    Raises
+    ------
+    ValueError
+        If FragNovo's ``spectrum_id``, ``prediction`` or ``score`` column is missing, or an
+        ``AA_post_score`` cell holds anything but comma-separated numbers.
+    """
+    chunks = []
+    with pd.read_csv(
+        input_tsv,
+        sep="\t",
+        usecols=lambda column: column in _FRAGNOVO_COLUMNS,
+        dtype={"spectrum_id": str, "prediction": str, "AA_post_score": str},
+        # Only an empty field is missing: a residue string is never read as NaN.
+        keep_default_na=False,
+        na_values=[""],
+        chunksize=_FRAGNOVO_CHUNK_ROWS,
+    ) as reader:
+        for chunk in reader:
+            if "candidate_rank" in chunk.columns:
+                chunk = chunk[pd.to_numeric(chunk["candidate_rank"], errors="coerce") == 1]
+            chunks.append(chunk)
+
+    df = pd.concat(chunks, ignore_index=True) if chunks else pd.DataFrame()
+    missing = [column for column in _FRAGNOVO_REQUIRED_COLUMNS if column not in df.columns]
+    if missing:
+        raise ValueError(
+            f"FragNovo column(s) {missing} not found. Please upload the <run>.denovo.tsv file from the "
+            "FragNovo folder of the FragPipe results."
+        )
+    if "AA_post_score" not in df.columns:
+        df["AA_post_score"] = np.nan
+
+    # One prediction per spectrum, the first written, should a spectrum still have several (a file
+    # without candidate_rank); the ground truth is joined on the spectrum.
+    df = df.dropna(subset=["spectrum_id"]).drop_duplicates(subset="spectrum_id", keep="first")
+    df = df.reset_index(drop=True)
+    df["score"] = pd.to_numeric(df["score"], errors="coerce")
+    df["AA_post_score"] = pd.Series(
+        [_fragnovo_position_scores(p, s) for p, s in zip(df["prediction"], df["AA_post_score"])],
+        index=df.index,
+        dtype=object,
+    )
+    return df
+
+
 _LOAD_FUNCTIONS = {
     "AdaNovo": _load_adanovo,
     "Casanovo": _load_casanovo,
     "ContraNovo": _load_contranovo,
     "NovoB": _load_novob,
     "DeepNovo": _load_deepnovo,
+    "FragPipe (FragNovo)": _load_fragnovo,
     "InstaNovo": _load_instanovo,
     "PepNet": _load_pepnet,
     "Pi-HelixNovo": _load_pihelixnovo,

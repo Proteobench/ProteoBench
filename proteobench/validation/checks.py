@@ -394,6 +394,8 @@ def check_peptide_length(
     """
     Validate that peptide lengths fall within the parsed peptide-length range.
 
+    Length is counted on ``proforma`` with ``[...]`` modifications removed.
+
     Parameters
     ----------
     df : pandas.DataFrame
@@ -426,18 +428,18 @@ def check_peptide_length(
         )
         return report.issues
 
-    if config.sequence_column not in df.columns:
+    if config.proforma_column not in df.columns:
         report.add_warning(
-            "sequence_column_missing",
-            f"Sequence column '{config.sequence_column}' not found in the standardized results; "
+            "proforma_column_missing",
+            f"'{config.proforma_column}' column not found in the standardized results; "
             "peptide-length validation was skipped.",
             check,
-            field=config.sequence_column,
+            field=config.proforma_column,
         )
         return report.issues
 
-    sequences = df[config.sequence_column].astype(str)
-    lengths = sequences.str.count(r"[A-Za-z]")
+    proforma = df[config.proforma_column].astype(str)
+    lengths = proforma.str.replace(_PROFORMA_MOD, "", regex=True).str.count(r"[A-Za-z]")
 
     mask = pd.Series(False, index=df.index)
     if min_len is not None:
@@ -447,14 +449,14 @@ def check_peptide_length(
 
     n_offending = int(mask.sum())
     if n_offending > 0:
-        examples = sequences[mask].unique().tolist()[:MAX_ROW_EXAMPLES]
+        examples = proforma[mask].unique().tolist()[:MAX_ROW_EXAMPLES]
         offending_lengths = sorted({int(length) for length in lengths[mask].unique()})
         report.add_error(
             "peptide_length_out_of_range",
             f"{n_offending} result row(s) have a peptide length outside the searched range "
             f"{_format_range(min_len, max_len)} (observed lengths: {offending_lengths}).",
             check,
-            field=config.sequence_column,
+            field=config.proforma_column,
             observed=offending_lengths,
             expected=_format_range(min_len, max_len),
             examples=examples,
@@ -474,7 +476,8 @@ def _count_missed_cleavages(sequence: str, residues: str, cleave_before_proline:
     Parameters
     ----------
     sequence : str
-        Peptide sequence (plain amino-acid letters).
+        Peptide sequence. Bracketed modification annotations (e.g.
+        ``C[Carbamidomethyl]``) are stripped before counting.
     residues : str
         Residues the enzyme cleaves C-terminal to (e.g. ``"KR"`` for trypsin).
     cleave_before_proline : bool
@@ -485,7 +488,7 @@ def _count_missed_cleavages(sequence: str, residues: str, cleave_before_proline:
     int
         Number of internal missed cleavages.
     """
-    seq = "".join(ch for ch in str(sequence) if ch.isalpha()).upper()
+    seq = "".join(ch for ch in _PROFORMA_MOD.sub("", str(sequence)) if ch.isalpha()).upper()
     if len(seq) < 2:
         return 0
     residue_set = set(residues)
@@ -790,9 +793,10 @@ def check_max_modifications(
     Check that no peptide carries more modifications than allowed (warning only).
 
     Counts the bracketed modifications in each ``proforma`` string and warns
-    when more than ``max_mods`` are present. This is a heuristic: the count
-    includes any fixed modifications written into the sequence, so it is an
-    upper bound on the number of variable modifications.
+    when more than ``max_mods`` are present. Modifications whose name matches a
+    declared fixed modification are not counted. Mass-only or UniMod tokens
+    cannot be matched by name and are always counted, so the count is an upper
+    bound on the number of variable modifications.
 
     Parameters
     ----------
@@ -834,16 +838,24 @@ def check_max_modifications(
 
     proforma = df[config.proforma_column].dropna().astype(str)
     unique_proforma = pd.Series(proforma.unique())
-    mod_counts = unique_proforma.apply(lambda s: len(_PROFORMA_MOD.findall(s)))
-    offending = unique_proforma[mod_counts > max_mods]
+    fixed_mods = getattr(params, "fixed_mods", None)
+    fixed_text = "" if _is_missing(fixed_mods) else str(fixed_mods).replace(" ", "").lower()
+
+    def _is_fixed(token: str) -> bool:
+        name = token.replace(" ", "")
+        return len(name) >= 3 and name.isalpha() and name.lower() in fixed_text
+
+    mod_counts = unique_proforma.apply(lambda s: sum(not _is_fixed(t) for t in _PROFORMA_MOD.findall(s)))
+    too_many = mod_counts > max_mods
+    offending = unique_proforma[too_many]
 
     if len(offending) > 0:
-        examples = [f"{seq} ({len(_PROFORMA_MOD.findall(seq))} mods)" for seq in offending][:MAX_ROW_EXAMPLES]
+        examples = [f"{s} ({c} mods)" for s, c in zip(offending, mod_counts[too_many])][:MAX_ROW_EXAMPLES]
         report.add_warning(
             "max_modifications_exceeded",
             f"{len(offending)} unique peptidoform(s) carry more than the allowed {max_mods} "
-            "modification(s). The count includes any fixed modifications present in the sequence, "
-            "so it is an upper bound; review before submitting.",
+            "modification(s). Declared fixed modifications are not counted, but modifications given "
+            "only as a mass or UniMod accession are, so this is an upper bound; review before submitting.",
             check,
             field="max_mods",
             observed=f"{len(offending)} peptidoforms with > {max_mods} modifications",

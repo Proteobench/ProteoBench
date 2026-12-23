@@ -399,6 +399,11 @@ def _extract_hash_from_pr(
     return None
 
 
+def _is_empty(value_str: str) -> bool:
+    """Return True for PR-diff values that all mean "not set"."""
+    return value_str in ("", "nan", "None", "[MISSING]")
+
+
 def _parse_param_corrections(body: str) -> dict[str, tuple[str, str]]:
     """
     Parse parameter correction lines from a PR body.
@@ -424,6 +429,11 @@ def _parse_param_corrections(body: str) -> dict[str, tuple[str, str]]:
     corrections: dict[str, tuple[str, str]] = {}
     for match in _RE_PARAM_CHANGE.finditer(body):
         key, old_val, new_val = match.group(1), match.group(2), match.group(3)
+        # Not user edits: software_name always comes from the input format, "[MISSING]"
+        # means the field is not in the submission form, and empty -> empty (e.g. nan -> "")
+        # is form noise. Older PRs list these (de novo ones before the diff was fixed).
+        if key == "software_name" or new_val == "[MISSING]" or (_is_empty(old_val) and _is_empty(new_val)):
+            continue
         corrections[key] = (old_val, new_val)
 
     return corrections
@@ -1356,6 +1366,9 @@ def reprocess_datapoint(
                 # evaluation_type
                 eval_type = dp_json.get("evaluation_type", "mass")
                 kwargs["evaluation_type"] = eval_type
+                # SMSNet secondary file
+                if extracted["input_file_secondary"]:
+                    kwargs["input_file_secondary"] = extracted["input_file_secondary"]
             elif isinstance(module_instance, EntrapmentModule):
                 # Entrapment results are not keyed by nr_observed cutoffs; only the
                 # AlphaDIA secondary file applies.

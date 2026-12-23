@@ -39,6 +39,7 @@ def validate_submission(
     config: Optional[ModuleValidationConfig] = None,
     input_format: Optional[str] = None,
     profile: Optional[str] = None,
+    extras: Optional[dict] = None,
 ) -> ValidationReport:
     """
     Validate a benchmark submission and return a structured report.
@@ -68,6 +69,9 @@ def validate_submission(
     profile : str, optional
         Explicit profile name, overriding ``config.validation_profile``. Mostly
         useful for testing.
+    extras : dict, optional
+        Profile-specific inputs, passed to the checks as ``ValidationContext.extras``
+        (for example ``fasta_path``, the FASTA a FragPipe workflow searched).
 
     Returns
     -------
@@ -104,6 +108,7 @@ def validate_submission(
         fasta=fasta,
         input_format=input_format,
         reference=fasta,
+        extras=dict(extras or {}),
     )
 
     for check in profile_obj.checks:

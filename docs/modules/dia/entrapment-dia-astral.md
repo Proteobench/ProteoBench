@@ -154,6 +154,8 @@ and FragDIA searches the runs against it.
 
 Use the FragPipe-specific entrapment FASTA, which already contains decoys:
 [`ProteoBenchFASTA_Entrapment_FragPipe_decoys.zip`](https://proteobench.cubimed.rub.de/fasta/ProteoBenchFASTA_Entrapment_FragPipe_decoys.zip).
+Do not rename the unzipped `ProteoBenchFASTA_Entrapment_FragPipe_decoys.fasta`: on public submission,
+ProteoBench checks the FASTA file name recorded in `fragpipe.workflow` and flags any other name.
 Do not use "Add decoys" in the Database tab: FragPipe reverses each whole entry, which moves the
 C-terminal K or R of these pre-digested peptides to the N-terminus (see
 [this FragPipe issue](https://github.com/Nesvilab/FragPipe/issues/2847)). In the provided FASTA,
@@ -179,8 +181,8 @@ with open("ProteoBenchFASTA_Entrapment_FragPipe_decoys.fasta", "w") as out:  # t
 ```
 
 1. In the Workflow tab, load the built-in DIA-PredLib workflow and add the three raw files.
-2. In the Database tab, select the FragPipe-specific FASTA (unzipped). Do not add decoys or
-   contaminants.
+2. In the Database tab, select the FragPipe-specific FASTA (unzipped, not renamed). Do not add
+   decoys or contaminants.
 3. In the MSFragger tab, select the `nocleavage` enzyme (no in-silico digestion), uncheck "Clip
    N-term M", and keep "Peptide length" at 7–35. Keep carbamidomethylation of C (57.02146) as the
    fixed modification and methionine oxidation as the only variable modification: uncheck protein

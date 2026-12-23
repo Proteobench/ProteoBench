@@ -1226,6 +1226,40 @@ def _apply_v25_settings(
             params.protein_inference = protein_inference
 
 
+def read_database_path(file: Any) -> str | None:
+    """
+    Return the FASTA path a FragPipe workflow searched (``database.db-path``).
+
+    The path is used only for submission validation and is deliberately kept out of
+    :func:`extract_params`, so the submitter's local file system path never reaches the
+    public datapoint.
+
+    Parameters
+    ----------
+    file : file-like, bytes, str or os.PathLike
+        The ``fragpipe.workflow`` file, as accepted by :func:`read_workflow_lines`. A
+        file-like object is rewound before and after reading.
+
+    Returns
+    -------
+    str or None
+        The FASTA path as written in the workflow (``\\:`` unescaped), or ``None`` when the
+        workflow has no ``database.db-path`` entry.
+    """
+    if hasattr(file, "seek"):
+        file.seek(0)
+    try:
+        lines = read_workflow_lines(file)
+    finally:
+        if hasattr(file, "seek"):
+            file.seek(0)
+    for line in lines:
+        key, sep, value = line.partition("=")
+        if sep and key.strip() == "database.db-path":
+            return value.strip().replace("\\:", ":").replace("\\\\", "\\") or None
+    return None
+
+
 def extract_params(
     file: BytesIO, json_file=os.path.join(os.path.dirname(__file__), "json/Quant/quant_lfq_DDA_ion.json")
 ) -> ProteoBenchParameters:

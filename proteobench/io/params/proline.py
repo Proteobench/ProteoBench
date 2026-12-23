@@ -155,6 +155,11 @@ def extract_params(
     params.protein_inference = (
         sheet.loc[peptide_selection_method_row[0]].iloc[0].lower() if peptide_selection_method_row else None
     )
+    # Peptide(-ion) level normalization of the `abundance_` columns; an on/off switch, no method choice.
+    norm_row = sheet.index[sheet.index.str.contains("peptide stat apply normalization")].tolist()
+    if norm_row:
+        norm_on = str(sheet.loc[norm_row[0]].iloc[0]).strip().lower() == "true"
+        params.abundance_normalization_ions = "Normalization enabled" if norm_on else "No normalization"
 
     # Try to extract software version from "Dataset statistics and infos" sheet
     try:

@@ -545,10 +545,13 @@ def extract_params(
     if "scan_window" not in parameters:
         parameters["scan_window"] = extract_cfg_parameter(lines, scan_window_regex, int)
     if "no-norm" in cmdline_dict:
-        parameters["abundance_normalization_ions"] = "None"
-    if "global-norm" in cmdline_dict:
+        parameters["abundance_normalization_ions"] = "No normalization"
+    elif "global-norm" in cmdline_dict:
         parameters["abundance_normalization_ions"] = "Global normalization"
-    if "sig-norm" in cmdline_dict:
+    elif "no-rt-norm" in cmdline_dict:
+        # DIA-NN documents only that this disables the RT-dependent step, not what replaces it.
+        parameters["abundance_normalization_ions"] = "No RT-dependent normalization"
+    elif "sig-norm" in cmdline_dict:
         parameters["abundance_normalization_ions"] = "RT & signal-dep. normalization"
     else:
         parameters["abundance_normalization_ions"] = "RT-dependent normalization"
@@ -585,7 +588,7 @@ def extract_params(
         )
 
         if re.search(normalisation_disabled_regex, "".join(lines)):
-            parameters["abundance_normalization_ions"] = "None"
+            parameters["abundance_normalization_ions"] = "No normalization"
 
         protein_inference = extract_cfg_parameter(lines, protein_inference_regex)
         parameters["protein_inference"] = PROT_INF_MAP.get(protein_inference, "Genes")

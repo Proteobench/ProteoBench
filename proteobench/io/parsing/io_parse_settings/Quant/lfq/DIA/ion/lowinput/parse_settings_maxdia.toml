@@ -31,7 +31,7 @@
 "isalpha" = true
 "isupper" = true
 "pattern" = "\\([^()]*\\)|\\([^()]*\\([^()]*\\)[^()]*\\)"
-"modification_dict" = {"(ox)" = "Oxidation", "(ac)" = "Acetyl", "(oxidation (m))" = "Oxidation", "(acetyl (protein n-term))" = "Acetylation"}
+"modification_dict" = {"(ox)" = "Oxidation", "(ac)" = "Acetyl", "(oxidation (m))" = "Oxidation", "(acetyl (protein n-term))" = "Acetyl", "(cys-cys)" = "Disulfide", "(cysteinyl)" = "Cysteinyl", "(cysteinyl - carbamidomethyl)" = "Cysteinyl + Carbamidomethyl"}
 
 [general]
 "contaminant_flag" = "Cont_"

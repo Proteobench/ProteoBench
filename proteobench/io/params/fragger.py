@@ -34,7 +34,13 @@ from typing import Any, List
 
 import pandas as pd
 
-from proteobench.io.params import _AUTO_CALIBRATION_LABEL, ProteoBenchParameters
+from proteobench.io.params import (
+    _AUTO_CALIBRATION_LABEL,
+    ProteoBenchParameters,
+    format_modification,
+    load_modification_dict,
+    lookup_modification_name,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -110,41 +116,31 @@ NON_CLEAVING_CUT = "@"
 # nonspecifically, whichever enzyme is named.
 NONSPECIFIC_ENZYME_TERMINI = "0"
 
-# Common mass shifts mapped to modification names (ProForma notation)
-MASS_TO_MOD = {
-    57.02146: "Carbamidomethyl",
-    15.9949: "Oxidation",
-    42.0106: "Acetyl",
-    79.96633: "Phospho",
-    114.04293: "GG",
-    -17.0265: "Pyro-glu",
-    -18.0106: "Pyro-glu",
-    4.025107: "Label:2H(4)",
-    6.020129: "Label:13C(6)",
-    8.014199: "Label:13C(6)15N(2)",
-    10.008269: "Label:13C(6)15N(4)",
-}
+# ponytail: the mods section is identical in every FragPipe TOML, so read one copy.
+MODIFICATION_DICT = load_modification_dict("Quant/lfq/DDA/ion/QExactive/parse_settings_fragpipe.toml")
 MASS_TOLERANCE = 0.001
+# MSFragger variable-mod sites: optional terminus prefix + residue letter, ^ (any residue) or * (any)
+FRAGGER_SITE = re.compile(r"([nc\[\]]?)([A-Z^*])")
+FRAGGER_TERMINUS = {"n": "N-term", "c": "C-term", "[": "Protein N-term", "]": "Protein C-term"}
 
 
-def _lookup_mod_name(mass: float) -> str | None:
+def _lookup_mod_name(mass: float, residue: str | None = None) -> str | None:
     """
-    Look up a modification name by mass shift within tolerance.
+    Look up a modification name by mass shift (and residue, if given) in the FragPipe parse-settings TOML.
 
     Parameters
     ----------
     mass : float
         The mass shift.
+    residue : str, optional
+        The modified residue, to match residue-specific keys such as ``-17.026548@C``.
 
     Returns
     -------
     str or None
         The modification name, or None when no known modification has this mass.
     """
-    for ref_mass, name in MASS_TO_MOD.items():
-        if abs(mass - ref_mass) < MASS_TOLERANCE:
-            return name
-    return None
+    return lookup_modification_name(mass, MODIFICATION_DICT, MASS_TOLERANCE, residue)
 
 
 def _parse_fixed_mods(raw: str) -> str:
@@ -177,16 +173,16 @@ def _parse_fixed_mods(raw: str) -> str:
         mass = float(mass_str)
         if abs(mass) < MASS_TOLERANCE:
             continue
-        mod_name = _lookup_mod_name(mass) or mass_str.strip()
         residue_match = re.match(r"^([A-Z])\s*\(", residue_desc)
         if residue_match:
             residue = residue_match.group(1)
         elif "N-Term" in residue_desc:
-            residue = "N-term"
+            residue = "Protein N-term" if "Protein" in residue_desc else "N-term"
         elif "C-Term" in residue_desc:
-            residue = "C-term"
+            residue = "Protein C-term" if "Protein" in residue_desc else "C-term"
         else:
             residue = residue_desc
+        mod_name = _lookup_mod_name(mass, residue) or mass_str.strip()
         results.append(f"{residue}[{mod_name}]")
     return ", ".join(results)
 
@@ -196,7 +192,8 @@ def _parse_variable_mods(raw: str) -> str:
     Parse MSFragger variable modifications string into ProForma-like format.
 
     Input format: ``mass,residue,active,max_occurrences`` entries separated by ``; ``.
-    Special residue notations: ``[^`` = protein N-term, ``nX`` = peptide N-term of residue X.
+    MSFragger site codes: a residue letter, or ``n``/``c`` (peptide N/C-term) and ``[``/``]``
+    (protein N/C-term) followed by a residue or ``^`` (any residue), e.g. ``[^``, ``nQnC``, ``c^``.
 
     Parameters
     ----------
@@ -221,18 +218,19 @@ def _parse_variable_mods(raw: str) -> str:
         mass = float(mass_str)
         if abs(mass) < MASS_TOLERANCE:
             continue
-        mod_name = _lookup_mod_name(mass) or mass_str.strip()
-        if residue_field == "[^":
-            results.append(f"N-term[{mod_name}]")
-        elif residue_field.startswith("n"):
-            aa_residues = re.findall(r"n([A-Z])", residue_field)
-            if aa_residues:
-                for aa in aa_residues:
-                    results.append(f"N-term {aa}[{mod_name}]")
+        tokens = FRAGGER_SITE.findall(residue_field)
+        if "".join(prefix + res for prefix, res in tokens) != residue_field:
+            results.append(format_modification(residue_field, _lookup_mod_name(mass) or mass_str))
+            continue
+        for prefix, res in tokens:
+            residue = None if res in "^*" else res
+            name = _lookup_mod_name(mass, residue) or mass_str
+            if not prefix:
+                results.append(f"{res}[{name}]")
+            elif residue:
+                results.append(f"{FRAGGER_TERMINUS[prefix]} {residue}[{name}]")
             else:
-                results.append(f"N-term[{mod_name}]")
-        else:
-            results.append(f"{residue_field}[{mod_name}]")
+                results.append(f"{FRAGGER_TERMINUS[prefix]}[{name}]")
     return ", ".join(results)
 
 

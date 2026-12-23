@@ -1,19 +1,72 @@
 """Parser for Alphapept yaml configuration files."""
 
 import os
+import re
 import pathlib
 from typing import Optional
 
 import pandas as pd
 import yaml
 
-from proteobench.io.params import ProteoBenchParameters
+from proteobench.io.params import ProteoBenchParameters, format_modification, load_modification_dict
 
-MODIFICATION_MAPPING = {
-    "cC": "C[Carbamidomethyl]",
-    "oxM": "M[Oxidation]",
-    "a<^": "N-term[Acetyl]",
-}
+MODIFICATION_DICT = load_modification_dict("Quant/lfq/DDA/ion/QExactive/parse_settings_alphapept.toml")
+# prefix + residue (oxM), or prefix + terminus + residue, where ^ is any residue (a<^, ox<C); see alphapept/fasta.py
+ALPHAPEPT_MOD = re.compile(r"([a-z]+)([<>]?)([A-Z^])")
+
+
+def _homogenize_mod(code: str, protein: bool = False) -> str:
+    """
+    Convert an AlphaPept modification code to ProForma-like notation.
+
+    AlphaPept writes a lowercase modification prefix and the residue (``oxM``, ``cC``).
+    Terminal modifications put ``<`` (N-term) or ``>`` (C-term) before the residue, which is ``^``
+    for any residue (``a<^``, ``ox<C``). Protein-terminal modifications are not marked in the code:
+    AlphaPept applies those in the ``*_terminal_prot`` lists to the protein before digestion.
+    The prefix is named by the parse-settings ``modification_dict``, as in the results.
+
+    Parameters
+    ----------
+    code : str
+        The AlphaPept modification code.
+    protein : bool, optional
+        Whether the code comes from a protein-terminal list (``*_terminal_prot``).
+
+    Returns
+    -------
+    str
+        The modification in ProForma-like notation, e.g. ``M[Oxidation]`` or ``Protein N-term[Acetyl]``.
+    """
+    match = ALPHAPEPT_MOD.fullmatch(code)
+    if not match:
+        return code
+    prefix, terminus, residue = match.groups()
+    name = MODIFICATION_DICT.get(prefix, prefix)  # unknown prefixes stay as in the results ([p])
+    if not terminus:
+        return format_modification(residue, name)
+    site = ("Protein " if protein else "") + ("N-term" if terminus == "<" else "C-term")
+    return f"{site}[{name}]" if residue == "^" else f"{site} {residue}[{name}]"
+
+
+def _homogenize_mods(fasta: dict, kind: str) -> str:
+    """
+    Homogenize the residue, terminal and protein-terminal modification lists of one kind.
+
+    Parameters
+    ----------
+    fasta : dict
+        The ``fasta`` section of the AlphaPept configuration.
+    kind : str
+        ``fixed`` or ``variable``.
+
+    Returns
+    -------
+    str
+        The comma-separated modifications in ProForma-like notation.
+    """
+    mods = [_homogenize_mod(m) for m in fasta[f"mods_{kind}"] + fasta[f"mods_{kind}_terminal"]]
+    mods += [_homogenize_mod(m, protein=True) for m in fasta[f"mods_{kind}_terminal_prot"]]
+    return ", ".join(mods)
 
 
 def extract_params(
@@ -56,15 +109,8 @@ def extract_params(
         params.enzyme = "Trypsin"
     params.allowed_miscleavages = fasta["n_missed_cleavages"]
 
-    mods_fixed = fasta["mods_fixed"]
-    mods_fixed.extend(fasta["mods_fixed_terminal"])
-    mods_fixed.extend(fasta["mods_fixed_terminal_prot"])
-    params.fixed_mods = ", ".join(MODIFICATION_MAPPING.get(mod, mod) for mod in mods_fixed)
-
-    mods_variable = fasta["mods_variable"]
-    mods_variable.extend(fasta["mods_variable_terminal"])
-    mods_variable.extend(fasta["mods_variable_terminal_prot"])
-    params.variable_mods = ", ".join(MODIFICATION_MAPPING.get(mod, mod) for mod in mods_variable)
+    params.fixed_mods = _homogenize_mods(fasta, "fixed")
+    params.variable_mods = _homogenize_mods(fasta, "variable")
 
     params.max_mods = fasta["n_modifications_max"]
     params.min_peptide_length = fasta["pep_length_min"]

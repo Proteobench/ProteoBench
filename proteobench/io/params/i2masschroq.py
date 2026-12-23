@@ -7,24 +7,23 @@ import pathlib
 
 import pandas as pd
 
-from proteobench.io.params import ProteoBenchParameters
+from proteobench.io.params import (
+    ProteoBenchParameters,
+    format_modification,
+    load_modification_dict,
+    lookup_modification_name,
+)
 
-MODIFICATION_MAPPING = {
-    # X!Tandem format: mass@residue
-    "57.02146@C": "C[Carbamidomethyl]",
-    "15.99491@M": "M[Oxidation]",
-    "+42.01056@[": "N-term[Acetyl]",
-    "-18.0106@^E": "N-term E[Pyro-glu]",
-    "-17.0265@^Q": "N-term Q[Pyro-glu]",
-    # X!Tandem "quick" options
-    "Acetyl(N-term)": "N-term[Acetyl]",
-    "Pyrolidone(N-term)": "N-term[Pyrolidone]",
-    # Sage format: residue:mass or ^residue:mass
-    "C:57.021465": "C[Carbamidomethyl]",
-    "M:15.994915": "M[Oxidation]",
-    "^E:-18.010565": "N-term E[Pyro-glu]",
-    "^Q:-17.026548": "N-term Q[Pyro-glu]",
-}
+# ponytail: the mods section is identical in every i2MassChroQ TOML, so read one copy.
+MODIFICATION_DICT = load_modification_dict("Quant/lfq/DDA/ion/QExactive/parse_settings_i2massChroQ.toml")
+
+# X!Tandem "quick" options are flags, not mass shifts, so they stay here.
+# Quick pyrolidone (peptide N-terminal Q, E or carbamidomethyl-C) uses the i2MassChroQ pyro-glu name.
+QUICK_MODS = {"Acetyl(N-term)": "Protein N-term[Acetyl]", "Pyrolidone(N-term)": "N-term[Pyro-glu]"}
+# Terminus markers: X!Tandem "mass@[" is the peptide N-term; Sage "residue:mass" uses ^/$ for peptide
+# and [/] for protein termini. A residue may follow the marker (^E).
+XTANDEM_TERMINUS = {"[": "N-term", "]": "C-term", "^": "N-term", "$": "C-term"}
+SAGE_TERMINUS = {"[": "Protein N-term", "]": "Protein C-term", "^": "N-term", "$": "C-term"}
 
 
 def _normalization(method: str) -> str:
@@ -45,9 +44,10 @@ def _normalization(method: str) -> str:
 
 
 def _homogenize_mods(raw_mods: str, sep: str = ";") -> str:
-    """Map raw modification strings to ProForma-like format using MODIFICATION_MAPPING.
+    """Map raw modification strings to ProForma-like format.
 
-    Splits on *sep*, looks up each token, and falls back to the raw token if not found.
+    Accepts X!Tandem ``mass@residue`` and Sage ``residue:mass`` tokens; names come from the TOML by mass.
+    Unknown tokens are kept as-is.
     """
     if not raw_mods or not raw_mods.strip():
         return ""
@@ -56,7 +56,30 @@ def _homogenize_mods(raw_mods: str, sep: str = ";") -> str:
         mod = mod.strip()
         if not mod:
             continue
-        mapped.append(MODIFICATION_MAPPING.get(mod, mod))
+        if mod in QUICK_MODS:
+            mapped.append(QUICK_MODS[mod])
+            continue
+        if "@" in mod:
+            mass, site = mod.split("@", 1)
+            termini = XTANDEM_TERMINUS
+        elif ":" in mod:
+            site, mass = mod.split(":", 1)
+            termini = SAGE_TERMINUS
+        else:
+            mapped.append(mod)
+            continue
+        terminus = termini.get(site[:1])
+        residue = site[1:] if terminus else site
+        try:
+            name = lookup_modification_name(float(mass), MODIFICATION_DICT, residue=residue or None)
+        except ValueError:
+            name = None
+        if name is None:
+            mapped.append(mod)
+        elif terminus:
+            mapped.append(f"{terminus} {residue}[{name}]" if residue else f"{terminus}[{name}]")
+        else:
+            mapped.append(format_modification(residue, name))
     return ", ".join(mapped)
 
 

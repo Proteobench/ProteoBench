@@ -9,50 +9,51 @@ from typing import Union
 
 import pandas as pd
 
-from proteobench.io.params import ProteoBenchParameters
+from proteobench.io.params import ProteoBenchParameters, load_modification_dict, lookup_modification_name
 
-MASS_TO_MOD_MAPPING = {
-    57.021464: "Carbamidomethyl",
-    15.9949: "Oxidation",
-    42.0106: "Acetyl",
-}
-MASS_TOLERANCE = 0.001
+# ponytail: the mods section is identical in every Sage TOML, so read one copy.
+MODIFICATION_DICT = load_modification_dict("Quant/lfq/DDA/ion/QExactive/parse_settings_sage.toml")
 
-# Sage uses "[" for N-terminal and "]" for C-terminal modifications
+# Sage mod keys: a residue, or a terminus (^ $ peptide, [ ] protein) optionally followed by a residue (^Q, [M)
 RESIDUE_MAP = {"[": "Protein N-term", "]": "Protein C-term", "^": "N-term", "$": "C-term"}
 
 
-def _lookup_mod_name(mass: float) -> str:
-    """Look up a modification name by mass shift within tolerance."""
-    for ref_mass, name in MASS_TO_MOD_MAPPING.items():
-        if abs(mass - ref_mass) < MASS_TOLERANCE:
-            return name
-    return str(mass)
+def _format_mod(key: str, mass: float) -> str:
+    """
+    Format one Sage modification as ProForma-like notation, naming it from the Sage TOML.
+
+    Parameters
+    ----------
+    key : str
+        The Sage modification key: ``C``, ``^``, ``^Q``, ``[``, ``[M``, ...
+    mass : float
+        The mass shift.
+
+    Returns
+    -------
+    str
+        For example ``C[Carbamidomethyl]``, ``N-term Q[Gln->pyro-Glu]`` or ``Protein N-term[Acetyl]``.
+    """
+    terminus = RESIDUE_MAP.get(key[:1])
+    residue = key[1:] if terminus else key
+    name = lookup_modification_name(mass, MODIFICATION_DICT, residue=residue or None) or str(mass)
+    if not terminus:
+        return f"{residue}[{name}]"
+    return f"{terminus} {residue}[{name}]" if residue else f"{terminus}[{name}]"
 
 
 def _parse_static_mods(mods: dict) -> str:
     """Parse Sage static_mods dict into ProForma-like format."""
     if not mods:
         return ""
-    results = []
-    for residue, mass in mods.items():
-        mod_name = _lookup_mod_name(mass)
-        res = RESIDUE_MAP.get(residue, residue)
-        results.append(f"{res}[{mod_name}]")
-    return ", ".join(results)
+    return ", ".join(_format_mod(key, mass) for key, mass in mods.items())
 
 
 def _parse_variable_mods(mods: dict) -> str:
     """Parse Sage variable_mods dict into ProForma-like format."""
     if not mods:
         return ""
-    results = []
-    for residue, masses in mods.items():
-        res = RESIDUE_MAP.get(residue, residue)
-        for mass in masses:
-            mod_name = _lookup_mod_name(mass)
-            results.append(f"{res}[{mod_name}]")
-    return ", ".join(results)
+    return ", ".join(_format_mod(key, mass) for key, masses in mods.items() for mass in masses)
 
 
 def _format_tolerance_range(tolerance_data: dict) -> str:

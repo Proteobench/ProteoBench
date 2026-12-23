@@ -94,7 +94,7 @@ Example [here](https://github.com/Proteobench/ProteoBench/blob/main/test/params/
 | allowed_miscleavages     |   **missed_cleavages** setting in **library_prediction** section of the config    |
 | min_peptide_length       |   Minimum value in **precursor_len** setting in **library_prediction** section of the config.<br>Extraction auto-detects older (<1.10) vs newer (≥1.10) AlphaDIA log formats    |
 | max_peptide_length       |    Maximum value in **precursor_len** setting, same version-aware extraction as min_peptide_length   |
-| fixed_mods               |    **fixed_modifications** setting in **library_prediction** section, homogenized to ProForma-like notation (e.g. `Oxidation@M` → `M[Oxidation]`)   |
+| fixed_mods               |    **fixed_modifications** setting in **library_prediction** section, homogenized to ProForma-like notation (e.g. `Oxidation@M` → `M[Oxidation]`, `Acetyl@Protein_N-term` → `Protein N-term[Acetyl]`, `Gln->pyro-Glu@Q^Any_N-term` → `N-term Q[Gln->pyro-Glu]`)   |
 | variable_mods            |   **variable_modifications** setting in **library_prediction** section, homogenized to ProForma-like notation    |
 | max_mods                 |    **max_var_mod_num** setting in **library_prediction** section of the config   |
 | min_precursor_charge     |    Minimum value in **precursor_charge** setting, same version-aware extraction   |
@@ -130,7 +130,7 @@ Example [here](https://github.com/Proteobench/ProteoBench/blob/main/test/params/
 | allowed_miscleavages     |      **n_missed_cleavages** in **fasta** section of the config       |
 | min_peptide_length       |      **pep_length_min** in **fasta** section of  the config       |
 | max_peptide_length       |      **pep_length_max** in **fasta** section of the config       |
-| fixed_mods               |       **mods_fixed** & **mods_fixed_terminal** & **mods_fixed_terminal_prot** in **fasta** section of the config;<br>known codes homogenized (e.g. `cC`→`C[Carbamidomethyl]`, `oxM`→`M[Oxidation]`, `a<^`→`N-term[Acetyl]`), others kept as-is      |
+| fixed_mods               |       **mods_fixed** & **mods_fixed_terminal** & **mods_fixed_terminal_prot** in **fasta** section of the config;<br>codes named by their prefix from the AlphaPept parse-settings TOML (e.g. `cC`→`C[Carbamidomethyl]`, `oxM`→`M[Oxidation]`, `a<^`→`N-term[Acetyl]`, or `Protein N-term[Acetyl]` in a `*_terminal_prot` list); unknown prefixes kept as-is      |
 | variable_mods            |      **mods_variable** & **mods_variable_terminal** & **mods_variable_terminal_prot** in **fasta** section of the config; same homogenization as fixed_mods      |
 | max_mods                 |      **n_modifications_max** in **fasta** section of the config       |
 | min_precursor_charge     |      **iso_charge_min** in **features** section of the config       |
@@ -163,8 +163,8 @@ DIA-NN parameters are parsed either from the command line string found in the lo
 | allowed_miscleavages     |     No --cfg: value set for **--missed-cleavages**<br>--cfg: parsed from line **Maximum number of missed cleavages set to X**        |
 | min_peptide_length       |     No --cfg: value set for **--min-pep-len** (if not provided, default = 7)<br>--cfg: parsed from the line **Min peptide length set to X**        |
 | max_peptide_length       |     No --cfg: value set for **--max-pep-len** (if not provided, default = 30)<br>--cfg: parsed from the line **Max peptide length set to X**        |
-| fixed_mods               |     No --cfg: value set for **--mod**, plus any **--unimodN** command tokens (for DIA-NN ≥1.8 these are all<br>treated as fixed mods; for <1.8, `unimod4`/`unimod35` map specifically to fixed-Carbamidomethyl/<br>variable-Oxidation)<br>--cfg: parsed from the lines **X enabled as a fixed modification** and **Modification X with mass<br>delta X at X will be considered as fixed**<br>In both cases the raw value is homogenized to ProForma-like notation via a mapping table<br>(e.g. `unimod4`, `UniMod:4`, `Carbamidomethyl (C)` → `C[Carbamidomethyl]`)        |
-| variable_mods            |     No --cfg: value set for **--var-mod**<br>--cfg: parsed from line **Modification X with mass delta X at X will be considered as variable**<br>Homogenized to ProForma-like notation via the same mapping table        |
+| fixed_mods               |     No --cfg: value set for **--mod**, plus any **--unimodN** command tokens (for DIA-NN ≥1.8 these are all<br>treated as fixed mods; for <1.8, `unimod4`/`unimod35` map specifically to fixed-Carbamidomethyl/<br>variable-Oxidation)<br>--cfg: parsed from the lines **X enabled as a fixed modification** and **Modification X with mass<br>delta X at X will be considered as fixed**<br>In both cases the raw value is homogenized to ProForma-like notation, named by UniMod accession from the DIA-NN parse-settings TOML<br>(e.g. `unimod4`, `UniMod:4`, `Carbamidomethyl (C)` → `C[Carbamidomethyl]`; site `*n` → `Protein N-term`, `n` → `N-term`; `STY` expanded per residue)        |
+| variable_mods            |     No --cfg: value set for **--var-mod**<br>--cfg: parsed from line **Modification X with mass delta X at X will be considered as variable**<br>Homogenized to ProForma-like notation as for fixed_mods        |
 | max_mods                 |      No --cfg: value set for **var-mods**<br>--cfg: parsed from line **Maximum number of variable modifications set to X**; defaults to `0`<br>if the line is not found       |
 | min_precursor_charge     |      No --cfg: value set for **min-pr-charge** (if not provided, default = 1)<br>--cfg: parsed from line **Min precursor charge set to X**      |
 | max_precursor_charge     |      No --cfg: value set for **max-pr-charge** (if not provided, default = 4)<br>--cfg: parsed from line **Max precursor charge set to X**      |
@@ -204,8 +204,8 @@ This table applies to workflows saved by FragPipe 24 and earlier, which hold the
 | allowed_miscleavages     |     Parsed from **msfragger.allowed_missed_cleavage_1**        |
 | min_peptide_length       |     Parsed from **msfragger.digest_min_length**        |
 | max_peptide_length       |     Parsed from **msfragger.digest_max_length**        |
-| fixed_mods               |     Parsed from **msfragger.table.fix-mods**, converted to ProForma-like notation via a mass→name lookup table (falls back to the raw mass if unrecognized)        |
-| variable_mods            |     Parsed from **msfragger.table.var-mods**, same ProForma conversion as fixed_mods (also handles peptide/protein N-term notations)        |
+| fixed_mods               |     Parsed from **msfragger.table.fix-mods**, converted to ProForma-like notation, named by mass from the FragPipe parse-settings TOML (falls back to the raw mass if unrecognized)        |
+| variable_mods            |     Parsed from **msfragger.table.var-mods**, same ProForma conversion as fixed_mods; site codes `n`/`c` → `N-term`/`C-term`, `[`/`]` → `Protein N-term`/`Protein C-term` (e.g. `nQ` → `N-term Q[Gln->pyro-Glu]`), multi-residue sites expanded per residue        |
 | max_mods                 |     Parsed from **msfragger.max_variable_mods_per_peptide**        |
 | min_precursor_charge     |     FragPipe uses charge state information from data, if present. <br>So this value is set to 1 by default, but overwritten using **msfragger.misc.fragger.precursor-charge-lo** if **msfragger.override_charge** is set to True        |
 | max_precursor_charge     |     FragPipe uses charge state information from data, if present. <br>So this value is set to None by default, but overwritten using **msfragger.misc.fragger.precursor-charge-hi** if **msfragger.override_charge** is set to True        |
@@ -291,8 +291,8 @@ Example [here](https://github.com/Proteobench/ProteoBench/blob/main/test/params/
 | allowed_miscleavages     |      If X!Tandem: parsed from **scoring, maximum missed cleavage sites**, overridden by **refine, maximum missed cleavage sites** if **refine** = `"yes"`<br>if Sage: parsed from **sage_database_enzyme_missed_cleavages**       |
 | min_peptide_length       |       Not parsed if X!Tandem is used <br> parsed from **sage_database_enzyme_min_len** if Sage is used      |
 | max_peptide_length       |       Not parsed if X!Tandem is used <br> parsed from **sage_database_enzyme_max_len** if Sage is used      |
-| fixed_mods               |       Parsed from either **sage_database_static_mods** or **residue, modification mass**, depending on search engine used; both converted to ProForma-like notation via a mapping table (falls back to raw token)      |
-| variable_mods            |       Parsed from either **sage_database_variable_mods** or **residue, potential modification mass**, depending on search engine used, with same ProForma conversion.<br>For X!Tandem, also appends `Acetyl(N-term)` if **protein, quick acetyl** = `"yes"` and `Pyrolidone(N-term)` if **protein, quick pyrolidone** = `"yes"`      |
+| fixed_mods               |       Parsed from either **sage_database_static_mods** or **residue, modification mass**, depending on search engine used; both converted to ProForma-like notation, named by mass from the i2MassChroQ parse-settings TOML (falls back to raw token)      |
+| variable_mods            |       Parsed from either **sage_database_variable_mods** or **residue, potential modification mass**, depending on search engine used, with same ProForma conversion.<br>For X!Tandem, also appends `Protein N-term[Acetyl]` if **protein, quick acetyl** = `"yes"` and `N-term[Pyro-glu]` if **protein, quick pyrolidone** = `"yes"`      |
 | max_mods                 |       Not parsed if X!Tandem is used <br> parsed from **sage_database_max_variable_mods** if Sage is used      |
 | min_precursor_charge     |       Not parsed if X!Tandem is used <br> parsed from **sage_precursor_charge** if Sage is used       |
 | max_precursor_charge     |       Parsed from either **sage_precursor_charge** or **spectrum, maximum parent charge**, depending on search engine used      |
@@ -323,7 +323,7 @@ Example [here](https://github.com/Proteobench/ProteoBench/blob/main/test/params/
 | allowed_miscleavages     |      Parsed from **maxMissedCleavages**       |
 | min_peptide_length       |      Parsed from **minPepLen** (version < 2.6) or **minPeptideLength** (version >= 2.6)       |
 | max_peptide_length       |      Not parsed (always `None`)†      |
-| fixed_mods               |      Parsed from **fixedModifications**, converted to ProForma-like notation (expands multi-residue mods, e.g. `Phospho (STY)` → `S[Phospho], T[Phospho], Y[Phospho]`; terminal qualifiers kept as-is; falls back to a small mapping table for names like `Cys-Cys`/`Cysteinyl`)       |
+| fixed_mods               |      Parsed from **fixedModifications**, converted to ProForma-like notation (expands multi-residue mods, e.g. `Phospho (STY)` → `S[Phospho], T[Phospho], Y[Phospho]`; terminal qualifiers kept as-is; names from the MaxQuant parse-settings TOML, e.g. `Cys-Cys` → `C[Disulfide]`)       |
 | variable_mods            |      Parsed from **variableModifications**, same ProForma conversion as fixed_mods       |
 | max_mods                 |      Parsed from **maxNmods**       |
 | min_precursor_charge     |      Not parsed       |
@@ -366,7 +366,7 @@ Example version file [here](https://github.com/Proteobench/ProteoBench/blob/main
 | allowed_miscleavages     |      Parsed from **CommonParameters.DigestionParams.MaxMissedCleavages**       |
 | min_peptide_length       |      Parsed from **CommonParameters.DigestionParams.MinPeptideLength**       |
 | max_peptide_length       |      Parsed from **CommonParameters.DigestionParams.MaxPeptideLength**       |
-| fixed_mods               |      Parsed from **CommonParameters.ListOfModsFixed**, converted from MetaMorpheus's `"{mod} on {residue}"` format to ProForma-like notation (handles Pep/Prot N-/C-term qualifiers)       |
+| fixed_mods               |      Parsed from **CommonParameters.ListOfModsFixed**, converted from MetaMorpheus's `"{mod} on {residue}"` format to ProForma-like notation, named from the MetaMorpheus parse-settings TOML; mods that mzLib restricts to a terminus are placed there (e.g. `Acetylation on X` → `Protein N-term[Acetyl]`)       |
 | variable_mods            |      Parsed from **CommonParameters.ListOfModsVariable**, same conversion as fixed_mods       |
 | max_mods                 |      Parsed from **CommonParameters.DigestionParams.MaxModsForPeptide**       |
 | min_precursor_charge     |      Not parsed if **CommonParameters.UseProvidedPrecursorInfo** is true (the MetaMorpheus default; the scan-header charge is then searched without a charge limit)<br>If false, parsed from **CommonParameters.PrecursorDeconvolutionParameters.MinAssumedChargeState**       |
@@ -402,8 +402,8 @@ Example [here](https://github.com/Proteobench/ProteoBench/blob/main/test/params/
 | allowed_miscleavages     |      Parsed from **Max. Missed Cleavage Sites**       |
 | min_peptide_length       |      Parsed from **Min. Peptide Length**       |
 | max_peptide_length       |      Parsed from **Max. Peptide Length**       |
-| fixed_mods               |      Parsed from **Static Modifications**       |
-| variable_mods            |      Parsed from **Variable Modifications**       |
+| fixed_mods               |      Parsed from **Static Modifications**, homogenized as for MaxQuant       |
+| variable_mods            |      Parsed from **Variable Modifications**, homogenized as for MaxQuant (`Acetylation (N-term)` → `N-term[Acetyl]`)       |
 | max_mods                 |      Parsed from **Maximum Number of Modifications**       |
 | min_precursor_charge     |      Parsed from **Min. Peptide Charge**       |
 | max_precursor_charge     |      Parsed from **Max. Peptide Charge**       |
@@ -442,7 +442,7 @@ Example [here](https://github.com/Proteobench/ProteoBench/blob/main/test/params/
 | min_peptide_length       |      Not parsed       |
 | max_peptide_length       |      Not parsed      |
 | fixed_mods               |      Parsed from **MODS** in the **paramMap** section if Mascot is used<br>Parsed from **fixedModifications** in **modificationParameters** in the **paramMap** section if X!Tandem is used      |
-| variable_mods            |      Parsed from **IT_MODS** in the **paramMap** section if Mascot is used<br>Parsed from **variableModifications** in **modificationParameters** in the **paramMap** section if X!Tandem is used.<br> Special parsing of the **data** section if proteinQuickAcetyl and/or quickPyrolidone are toggled       |
+| variable_mods            |      Parsed from **IT_MODS** in the **paramMap** section if Mascot is used<br>Parsed from **variableModifications** in **modificationParameters** in the **paramMap** section if X!Tandem is used.<br> Special parsing of the **data** section if proteinQuickAcetyl (`Protein N-term[Acetyl]`) and/or quickPyrolidone (`N-term Q[Gln->pyro-Glu], N-term E[Glu->pyro-Glu]`) are toggled; X!Tandem names mapped to the UniMod names in the results (`Acetylation` → `Acetyl`)       |
 | max_mods                 |      Not parsed       |
 | min_precursor_charge     |      Parsed from **CHARGE** in the **paramMap** section if Mascot is used<br>Parsed from **minChargeSearched** in the **paramMap** section if X!Tandem is used       |
 | max_precursor_charge     |      Parsed from **CHARGE** in the **paramMap** section if Mascot is used<br>Parsed from **maxChargeSearched** in the **paramMap** section if X!Tandem is used       |
@@ -551,8 +551,8 @@ Example [here](https://github.com/Proteobench/ProteoBench/blob/main/test/params/
 | allowed_miscleavages     |      Parsed from **max_missed_cleavages** on **Search settings and infos** sheet       |
 | min_peptide_length       |      Parsed from **psm_filter_2** on **Import and filters** sheet       |
 | max_peptide_length       |      Not parsed      |
-| fixed_mods               |      Parsed from **fixed_ptms** on **Search settings and infos** sheet       |
-| variable_mods            |      Parsed from **variable_ptms** on **Search settings and infos** sheet      |
+| fixed_mods               |      Parsed from **fixed_ptms** on **Search settings and infos** sheet, homogenized as for MaxQuant (`Any N-term` → `N-term`)       |
+| variable_mods            |      Parsed from **variable_ptms** on **Search settings and infos** sheet, homogenized as for MaxQuant (e.g. `Gln->pyro-Glu (Any N-term Q)` → `N-term Q[Gln->pyro-Glu]`)      |
 | max_mods                 |      Not parsed       |
 | min_precursor_charge     |      Parsed as the minimal charge state found in **peptide_charge_states** on **Search settings and infos** sheet       |
 | max_precursor_charge     |      Parsed as the maximal charge state found in **peptide_charge_states** on **Search settings and infos** sheet       |
@@ -585,8 +585,8 @@ Example sdrf [here](https://github.com/Proteobench/ProteoBench/blob/main/test/pa
 | allowed_miscleavages     |      Parsed from **allowed_missed_cleavages** from the json file       |
 | min_peptide_length       |      Parsed from **min_peptide_length** from the json file       |
 | max_peptide_length       |      Parsed from **max_peptide_length** from the json file     |
-| fixed_mods               |      Parsed from **fixed_mods** from the json file      |
-| variable_mods            |      Parsed from **variable_mods** from the json file       |
+| fixed_mods               |      Parsed from **fixed_mods** from the json file, homogenized as for MaxQuant      |
+| variable_mods            |      Parsed from **variable_mods** from the json file, homogenized as for MaxQuant       |
 | max_mods                 |      Parsed from **max_mods** from the json file       |
 | min_precursor_charge     |      Parsed from **min_precursor_charge** from the json file       |
 | max_precursor_charge     |      Parsed from **max_precursor_charge** from the json file       |
@@ -617,8 +617,8 @@ Example [here](https://github.com/Proteobench/ProteoBench/blob/main/test/params/
 | allowed_miscleavages     |      Parsed from **missed_cleavages** in the **database[enzyme]** section in the config       |
 | min_peptide_length       |      Parsed from **min_len** in the **database[enzyme]** section in the config       |
 | max_peptide_length       |      Parsed from **max_len** in the **database[enzyme]** section in the config (None if not set)      |
-| fixed_mods               |      Parsed from **static_mods** in the **database** section in the config, mapped to ProForma-style mod names via a mass lookup table      |
-| variable_mods            |      Parsed from **variable_mods** in the **database** section in the config, mapped to ProForma-style mod names via a mass lookup table       |
+| fixed_mods               |      Parsed from **static_mods** in the **database** section in the config, mapped to ProForma-style mod names by mass from the Sage parse-settings TOML (`^`/`$` → `N-term`/`C-term`, `[`/`]` → `Protein N-term`/`Protein C-term`)      |
+| variable_mods            |      Parsed from **variable_mods** in the **database** section in the config, mapped to ProForma-style mod names as for fixed_mods (e.g. `^Q` → `N-term Q[Gln->pyro-Glu]`)       |
 | max_mods                 |      Parsed from **max_variable_mods** in the **database** section in the config       |
 | min_precursor_charge     |      Parsed as first value from **precursor_charge** list       |
 | max_precursor_charge     |      Parsed as last value from **precursor_charge** list       |
@@ -649,8 +649,8 @@ Example [here](https://github.com/Proteobench/ProteoBench/blob/main/test/params/
 | allowed_miscleavages     |     Parsed from line **Missed Cleavages: X**        |
 | min_peptide_length       |     Parsed from line **Min Peptide Length: X**        |
 | max_peptide_length       |     Parsed from line **Max Peptide Length: X**       |
-| fixed_mods               |     Parsed from line **Fixed Modifications: X**       |
-| variable_mods            |     Parsed from line **Variable Modifications: X**        |
+| fixed_mods               |     Parsed from line **Fixed Modifications: X**, homogenized as for MaxQuant with names from the Spectronaut parse-settings TOML       |
+| variable_mods            |     Parsed from line **Variable Modifications: X**, homogenized as for fixed_mods        |
 | max_mods                 |     Parsed from line **Max Variable Modifications: X**        |
 | min_precursor_charge     |     If Peptide Charge is set to False, not parsed<br>If not, parsed from line **Peptide Charge: X**        |
 | max_precursor_charge     |     If Peptide Charge is set to False, not parsed<br>If not, parsed from line **Peptide Charge: X**        |
@@ -685,8 +685,8 @@ Example [here](https://github.com/Proteobench/ProteoBench/blob/main/test/params/
 | allowed_miscleavages     |      Parsed from **miscleavages**       |
 | min_peptide_length       |      Parsed from **min_peptide_length**       |
 | max_peptide_length       |      Parsed from **max_peptide_length**      |
-| fixed_mods               |     Parsed from **fixed_mods**       |
-| variable_mods            |     Parsed from **variable_mods**       |
+| fixed_mods               |     Parsed from **fixed_mods**, `<name> of <site>` converted as for MSAngel X!Tandem (multi-residue sites such as `S,T,Y` expanded per residue)       |
+| variable_mods            |     Parsed from **variable_mods**, converted as for fixed_mods       |
 | max_mods                 |      Parsed from **max_mods**       |
 | min_precursor_charge     |      Parsed from **min_precursor_charge**       |
 | max_precursor_charge     |      Parsed from **max_precursor_charge**       |

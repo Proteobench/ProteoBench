@@ -1,6 +1,7 @@
 """Parser for WOMBAT-P yaml configuration files."""
 
 import os
+import re
 import pathlib
 from typing import Optional
 
@@ -62,8 +63,13 @@ def extract_params(
     if params.enzyme == "trypsin":
         params.enzyme = "Trypsin"
     params.allowed_miscleavages = summary["miscleavages"]
-    params.fixed_mods = ", ".join(_homogenize_mod_xtandem(m) for m in summary["fixed_mods"].split(","))
-    params.variable_mods = ", ".join(_homogenize_mod_xtandem(m) for m in summary["variable_mods"].split(","))
+    # Split only on commas that start a new "<name> of <site>"; WOMBAT writes multi-residue sites as S,T,Y
+    params.fixed_mods = ", ".join(
+        _homogenize_mod_xtandem(m) for m in re.split(r",\s*(?=[^,]* of )", summary["fixed_mods"])
+    )
+    params.variable_mods = ", ".join(
+        _homogenize_mod_xtandem(m) for m in re.split(r",\s*(?=[^,]* of )", summary["variable_mods"])
+    )
     params.max_mods = summary["max_mods"]
     params.min_peptide_length = summary["min_peptide_length"]
     params.max_peptide_length = summary["max_peptide_length"]

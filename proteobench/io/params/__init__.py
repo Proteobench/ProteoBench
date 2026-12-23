@@ -61,6 +61,7 @@ normalize_dataframe_columns
 # https://github.com/bigbio/proteomics-sample-metadata/blob/master/sdrf-proteomics/assets/param2sdrf.yml
 import json
 import os
+import tomllib
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -109,6 +110,101 @@ _TOLERANCE_FIELDS = ("precursor_mass_tolerance", "fragment_mass_tolerance")
 _SEARCH_ENGINE_MAP = {
     "xtandem": "X!Tandem",
 }
+
+
+PARSE_SETTINGS_DIR = os.path.join(os.path.dirname(__file__), "..", "parsing", "io_parse_settings")
+
+
+def load_modification_dict(toml_path: str) -> dict:
+    """
+    Load the ``modification_dict`` of a parse-settings TOML (#1067).
+
+    The result-file parser and the parameter parser share one source for modification names.
+
+    Parameters
+    ----------
+    toml_path : str
+        Path relative to ``io_parse_settings``.
+
+    Returns
+    -------
+    dict
+        Mass-shift string (as the tool writes it) mapped to the modification name.
+    """
+    with open(os.path.join(PARSE_SETTINGS_DIR, toml_path), "rb") as f:
+        return tomllib.load(f)["modifications_parser"]["modification_dict"]
+
+
+def lookup_modification_name(
+    mass: float, modification_dict: dict, tolerance: float = 0.001, residue: Optional[str] = None
+) -> Optional[str]:
+    """
+    Look up a modification name by mass shift.
+
+    Each key matches masses within half a unit of its last written decimal (``"+15.99"``: ±0.005 Da,
+    ``"+42"``: ±0.5 Da), capped at 0.02 Da and never tighter than ``tolerance``. So ``"+42"`` matches
+    42.0106 but not Trimethyl (42.047). When several keys match, the closest one wins.
+    A residue-specific key (``"-17.026548@C"``) wins over the plain mass key when ``residue`` matches.
+
+    Parameters
+    ----------
+    mass : float
+        The mass shift to look up.
+    modification_dict : dict
+        Mass-shift strings mapped to names, as returned by :func:`load_modification_dict`.
+    tolerance : float, optional
+        Minimum absolute tolerance in Da. Defaults to 0.001. Raise it for masses written with
+        few decimals (PEAKS writes ``-17.03``).
+    residue : str, optional
+        The modified residue, used to match residue-specific keys.
+
+    Returns
+    -------
+    str or None
+        The modification name, or None when no key matches.
+    """
+    if residue:
+        keys = {k.strip("[]"): v for k, v in modification_dict.items()}
+        specific = {k.rsplit("@", 1)[0]: v for k, v in keys.items() if k.endswith(f"@{residue}")}
+        name = lookup_modification_name(mass, specific, tolerance)
+        if name is not None:
+            return name
+    best, best_diff = None, None
+    for key, name in modification_dict.items():
+        key = key.strip("[]")
+        try:
+            key_mass = float(key)
+        except ValueError:  # non-mass keys such as PSI-MOD accessions
+            continue
+        decimals = len(key.partition(".")[2])
+        diff = abs(mass - key_mass)
+        # Half a unit in the key's last written decimal, capped at 0.02 Da (see docstring).
+        if diff <= max(tolerance, min(0.5 * 10**-decimals, 0.02)) and (best_diff is None or diff < best_diff):
+            best, best_diff = name, diff
+    return best
+
+
+def format_modification(site: str, name: str) -> str:
+    """
+    Format a modification as ``site[name]``, one entry per residue for multi-residue sites.
+
+    Follows the MaxQuant convention: ``STY`` + Phospho -> ``S[Phospho], T[Phospho], Y[Phospho]``.
+
+    Parameters
+    ----------
+    site : str
+        Residue letters (``M``, ``STY``) or a terminal qualifier (``N-term``).
+    name : str
+        The modification name.
+
+    Returns
+    -------
+    str
+        The formatted modification(s), comma-separated.
+    """
+    if site.isalpha() and site.isupper():
+        return ", ".join(f"{aa}[{name}]" for aa in site)
+    return f"{site}[{name}]"
 
 
 def _flatten_dict(val: dict) -> str:

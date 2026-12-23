@@ -33,7 +33,7 @@
 "isalpha" = true
 "isupper" = true
 "pattern" = "\\[(.*?)\\]"
-"modification_dict" = {"[common fixed:carbamidomethyl on c]" = "Carbamidomethyl", "[common variable:oxidation on m]" = "Oxidation", "[common biological:acetylation on x]" = "Acetyl"}
+"modification_dict" = {"[common fixed:carbamidomethyl on c]" = "Carbamidomethyl", "[common variable:oxidation on m]" = "Oxidation", "[common biological:acetylation on x]" = "Acetyl", "[common biological:glu to pyroglu on q]" = "Gln->pyro-Glu", "[common artifact:ammonia loss on c]" = "Ammonia-loss", "[common artifact:water loss on e]" = "Glu->pyro-Glu", "[common artifact:carbamyl on x]" = "Carbamyl"}
 
 [general]
 "contaminant_flag" = "Cont_"

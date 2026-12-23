@@ -9,8 +9,13 @@ from typing import List, Optional, Tuple
 
 import pandas as pd
 
-from proteobench.io.params import ProteoBenchParameters
+from proteobench.io.params import ProteoBenchParameters, load_modification_dict
 from proteobench.io.params.maxquant import _homogenize_mods
+
+MODIFICATION_DICT = {
+    f"({key.strip('[]')})": name
+    for key, name in load_modification_dict("Quant/lfq/DIA/ion/Astral/parse_settings_spectronaut.toml").items()
+}
 
 VENDOR_SYSTEM_MAP = {
     "Thermo": "Thermo Orbitrap",
@@ -314,8 +319,12 @@ def read_spectronaut_settings(
     params.allowed_miscleavages = int(extract_value(lines, "Missed Cleavages:"))
     params.max_peptide_length = int(extract_value(lines, "Max Peptide Length:"))
     params.min_peptide_length = int(extract_value(lines, "Min Peptide Length:"))
-    params.fixed_mods = _homogenize_mods(extract_value(lines, "Fixed Modifications:"))
-    params.variable_mods = _homogenize_mods(extract_value_regex(lines, "^Variable Modifications:"))
+    params.fixed_mods = _homogenize_mods(
+        extract_value(lines, "Fixed Modifications:"), modification_dict=MODIFICATION_DICT
+    )
+    params.variable_mods = _homogenize_mods(
+        extract_value_regex(lines, "^Variable Modifications:"), modification_dict=MODIFICATION_DICT
+    )
     params.max_mods = int(extract_value(lines, "Max Variable Modifications:"))
     if extract_value(lines, "Peptide Charge:") == "True":
         params.min_precursor_charge = int(extract_value(lines, "Min Charge:"))

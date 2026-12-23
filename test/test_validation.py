@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
+from proteobench.io.params.fragger import read_database_path
 from proteobench.io.parsing.parse_ion import load_input_file
 from proteobench.io.parsing.parse_settings import ParseSettingsBuilder
 from proteobench.validation import (
@@ -32,6 +33,7 @@ from proteobench.validation.checks import (
     check_charge_range,
     check_enzyme,
     check_fdr_psm,
+    check_fragpipe_entrapment_fasta,
     check_mass_tolerances,
     check_max_modifications,
     check_modifications,
@@ -745,3 +747,46 @@ def test_integration_real_tool_injected_unknown_protein_errors(tool):
     errors = [i for i in issues if i.severity == Severity.ERROR]
     assert any(i.code == "protein_not_in_fasta" for i in errors)
     assert any("ZZZ999" in str(e) for i in errors for e in i.examples)
+
+
+# --------------------------------------------------------------------------- #
+# Entrapment: FragPipe FASTA check
+# --------------------------------------------------------------------------- #
+
+
+def _codes(issues):
+    return {issue.code: issue.severity for issue in issues}
+
+
+@pytest.mark.parametrize(
+    "path, expected",
+    [
+        ("/data/ProteoBenchFASTA_Entrapment_FragPipe_decoys.fasta", {}),
+        (r"C:\fasta\ProteoBenchFASTA_Entrapment_FragPipe_decoys.fasta", {}),
+        (
+            "/data/2026-01-05-decoys-ProteoBenchFASTA_Entrapment_Human_with_contaminants_entrapment_pep.fasta.fas",
+            {"fragpipe_generated_decoys": Severity.WARNING},
+        ),
+        ("/data/my_entrapment.fasta", {"unexpected_fasta_name": Severity.WARNING}),
+        (None, {"fasta_path_missing": Severity.INFO}),
+    ],
+)
+def test_fragpipe_entrapment_fasta_check(path, expected):
+    assert _codes(check_fragpipe_entrapment_fasta("FragPipe", path)) == expected
+
+
+def test_fragpipe_entrapment_fasta_check_skips_other_tools():
+    assert check_fragpipe_entrapment_fasta("DIA-NN", "/data/2026-01-05-decoys-x.fas") == []
+
+
+def test_entrapment_profile_routes_fragpipe_fasta_check():
+    assert _resolve_profile("entrapment_DIA_ion_Astral", None) == "entrapment"
+    with open(os.path.join(HERE, "params", "fragpipe_v25_DIA_entrapment_PredLib.workflow"), "rb") as f:
+        fasta_path = read_database_path(io.BytesIO(f.read()))
+    assert fasta_path.endswith("cterm-decoys-ProteoBenchFASTA_Entrapment_entrapment_pep.fas")
+
+    df = pd.DataFrame({"Proteins": ["P1"], "Sequence": ["PEPTIDEK"], "Charge": [2], "proforma": ["PEPTIDEK"]})
+    report = validate_submission(
+        df, input_format="FragPipe", profile="entrapment", extras={"fasta_path": "/x/2026-01-05-decoys-e.fas"}
+    )
+    assert "fragpipe_generated_decoys" in {issue.code for issue in report.issues}

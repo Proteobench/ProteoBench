@@ -1088,3 +1088,72 @@ def check_fdr_psm(
         )
 
     return report.issues
+
+
+#: The FragPipe-specific entrapment FASTA, with decoys that keep the C-terminal residue.
+ENTRAPMENT_FRAGPIPE_FASTA = "ProteoBenchFASTA_Entrapment_FragPipe_decoys.fasta"
+
+#: File name FragPipe gives a FASTA when "Add decoys" writes the decoys itself.
+_FRAGPIPE_AUTO_DECOY_NAME = re.compile(r"^\d{4}-\d{2}-\d{2}-decoys-")
+
+
+def check_fragpipe_entrapment_fasta(input_format: Optional[str], fasta_path: Optional[str]) -> List[ValidationIssue]:
+    """
+    Check that a FragPipe entrapment search used the FragPipe-specific FASTA.
+
+    FragPipe's "Add decoys" reverses each whole pre-digested peptide, moving its
+    C-terminal K/R to the N-terminus, which skews the decoys and thus the FDR. Only
+    the FASTA file name in ``fragpipe.workflow`` reveals which FASTA was used: both
+    FASTAs hold the same targets, and decoys are not reported in the results.
+
+    Parameters
+    ----------
+    input_format : str or None
+        The selected software tool. The check only applies to ``"FragPipe"``.
+    fasta_path : str or None
+        The ``database.db-path`` value from the uploaded ``fragpipe.workflow``.
+
+    Returns
+    -------
+    list of ValidationIssue
+        A warning when FragPipe generated the decoys or the file name differs from the
+        expected one, an info message when the path could not be read, else nothing.
+    """
+    report = ValidationReport()
+    check = "fragpipe_entrapment_fasta"
+    if input_format != "FragPipe":
+        return report.issues
+
+    if not fasta_path:
+        report.add_info(
+            "fasta_path_missing",
+            "The FASTA path could not be read from fragpipe.workflow, so it was not checked "
+            f"whether the search used {ENTRAPMENT_FRAGPIPE_FASTA}.",
+            check,
+        )
+        return report.issues
+
+    # ponytail: name-based only; a renamed correct FASTA still gets the warning.
+    name = re.split(r"[\\/]", fasta_path)[-1]
+    if _FRAGPIPE_AUTO_DECOY_NAME.match(name):
+        report.add_warning(
+            "fragpipe_generated_decoys",
+            'The searched FASTA looks like one FragPipe made with "Add decoys", which reverses each '
+            "whole pre-digested peptide and skews the FDR. Search the FragPipe-specific entrapment "
+            f"FASTA ({ENTRAPMENT_FRAGPIPE_FASTA}) instead, which already contains suitable decoys.",
+            check,
+            field="database.db-path",
+            observed=name,
+            expected=ENTRAPMENT_FRAGPIPE_FASTA,
+        )
+    elif name != ENTRAPMENT_FRAGPIPE_FASTA:
+        report.add_warning(
+            "unexpected_fasta_name",
+            f"The searched FASTA is not named {ENTRAPMENT_FRAGPIPE_FASTA}. Search that file, without "
+            "renaming it, so the submission can be checked; a different FASTA may have unsuitable decoys.",
+            check,
+            field="database.db-path",
+            observed=name,
+            expected=ENTRAPMENT_FRAGPIPE_FASTA,
+        )
+    return report.issues

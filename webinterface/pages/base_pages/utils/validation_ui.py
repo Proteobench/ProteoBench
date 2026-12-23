@@ -21,6 +21,7 @@ from typing import Any, Optional
 import pandas as pd
 import streamlit as st
 
+from proteobench.io.params.fragger import read_database_path
 from proteobench.io.parsing.parse_settings import ParseSettingsBuilder
 from proteobench.validation import (
     FastaReference,
@@ -99,6 +100,33 @@ def _resolve_input_df(variables):
     if input_df is None:
         input_df = st.session_state.get(variables.input_df)
     return input_df
+
+
+def _fragpipe_fasta_path(variables, user_input) -> Optional[str]:
+    """
+    Read the searched FASTA path from an uploaded ``fragpipe.workflow``, if any.
+
+    Parameters
+    ----------
+    variables : Any
+        The module's ``Variables`` dataclass instance (session-state keys).
+    user_input : dict
+        The submission's user input (holds the uploaded parameter files).
+
+    Returns
+    -------
+    str or None
+        The ``database.db-path`` value, or ``None`` when it cannot be read.
+    """
+    files = user_input.get(getattr(variables, "meta_data", None)) or []
+    for file in files if isinstance(files, list) else [files]:
+        try:
+            path = read_database_path(file)
+        except Exception:  # noqa: BLE001 - a missing path only downgrades the check to info
+            continue
+        if path:
+            return path
+    return None
 
 
 def _build_config(ionmodule, input_format: str) -> ModuleValidationConfig:
@@ -240,6 +268,7 @@ def run_submission_validation(variables, ionmodule, user_input, params) -> Valid
             fasta=fasta,
             config=config,
             input_format=input_format,
+            extras={"fasta_path": _fragpipe_fasta_path(variables, user_input) if input_format == "FragPipe" else None},
         )
         report.extend(core_report.issues)
     except Exception as exc:  # noqa: BLE001 - never block submission on a validation infra error

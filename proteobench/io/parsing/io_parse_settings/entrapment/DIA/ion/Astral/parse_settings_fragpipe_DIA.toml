@@ -30,6 +30,6 @@
 
 [upload_info]
 "datapoint_file" = "combined_precursor.tsv"
-"datapoint_file_description" = "Upload the `combined_precursor.tsv` file from the `dia-quant-output` folder of a FragPipe DIA search quantified by FragDIA (FragPipe 25 and later). Search the ProteoBench entrapment peptide FASTA with decoys that reverse each entry except its C-terminal residue (not decoys from FragPipe's 'Add decoys'; see the documentation), with enzyme `nocleavage`, without N-terminal methionine clipping or protein N-terminal acetylation, and with only methionine oxidation and cysteine carbamidomethylation. Filter at 1% global precursor FDR (FragDIA precursor q-value 0.01, peptide and protein q-values 1); the `Global Precursor Q Value` is benchmarked."
+"datapoint_file_description" = "Upload the `combined_precursor.tsv` file from the `dia-quant-output` folder of a FragPipe DIA search quantified by FragDIA (FragPipe 25 and later). Search the FragPipe-specific entrapment FASTA `ProteoBenchFASTA_Entrapment_FragPipe_decoys.fasta` without renaming it and without FragPipe's 'Add decoys' (see the documentation), with enzyme `nocleavage`, without N-terminal methionine clipping or protein N-terminal acetylation, and with only methionine oxidation and cysteine carbamidomethylation. The `Global Precursor Q Value` is benchmarked."
 "params_file" = "fragpipe.workflow"
 "params_file_description" = "Upload the `fragpipe.workflow` file that FragPipe saves in the results folder."

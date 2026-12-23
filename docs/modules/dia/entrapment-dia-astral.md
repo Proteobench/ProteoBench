@@ -86,8 +86,9 @@ of 2 Th isolating and fragmenting precursors from 380–980 m/z; 25% normalized 
 Do not rename the downloaded raw files.
 ```
 
-The entrapment FASTA (`ProteoBenchFASTA_Entrapment_Human_with_contaminants_entrapment_pep.txt`) is
-available from the ProteoBench server. It contains human peptide sequences alongside a matched set
+The entrapment FASTA
+([`ProteoBenchFASTA_Entrapment_Human_with_contaminants_entrapment_pep.zip`](https://proteobench.cubimed.rub.de/fasta/ProteoBenchFASTA_Entrapment_Human_with_contaminants_entrapment_pep.zip))
+is available from the ProteoBench server. It contains human peptide sequences alongside a matched set
 of entrapment peptides (suffixed `_p_target` for classification). **This file is pre-digested — do
 not apply enzymatic digestion in your search engine settings.**
 
@@ -151,16 +152,18 @@ Requires FragPipe 25 or later, in which FragDIA searches and quantifies DIA data
 start from the built-in DIA-PredLib workflow: FragCast predicts a spectral library from the FASTA,
 and FragDIA searches the runs against it.
 
-Add decoys to the entrapment FASTA yourself, not with "Add decoys" in the Database tab: FragPipe
-reverses each whole entry, which moves the C-terminal K or R of these pre-digested peptides to the
-N-terminus (see [this FragPipe issue](https://github.com/Nesvilab/FragPipe/issues/2847)). Instead,
-write a decoy for each entry that reverses every residue except the C-terminal one, and add `rev_`
-(FragPipe's default decoy prefix) to its header. For example, in Python (replace the file names
-with your own):
+Use the FragPipe-specific entrapment FASTA, which already contains decoys:
+[`ProteoBenchFASTA_Entrapment_FragPipe_decoys.zip`](https://proteobench.cubimed.rub.de/fasta/ProteoBenchFASTA_Entrapment_FragPipe_decoys.zip).
+Do not use "Add decoys" in the Database tab: FragPipe reverses each whole entry, which moves the
+C-terminal K or R of these pre-digested peptides to the N-terminus (see
+[this FragPipe issue](https://github.com/Nesvilab/FragPipe/issues/2847)). In the provided FASTA,
+each decoy reverses every residue of its target except the C-terminal one, and its header carries
+the `rev_` prefix (FragPipe's default decoy prefix). It was made from the entrapment FASTA with
+this Python code:
 
 ```python
 entries = []
-with open("entrapment.fasta") as fasta:  # the entrapment FASTA
+with open("ProteoBenchFASTA_Entrapment_Human_with_contaminants_entrapment_pep.fasta") as fasta:
     for line in fasta:
         line = line.strip()
         if line.startswith(">"):
@@ -168,7 +171,7 @@ with open("entrapment.fasta") as fasta:  # the entrapment FASTA
         elif line:
             entries[-1][1] += line
 
-with open("entrapment_decoys.fasta", "w") as out:  # targets, then decoys
+with open("ProteoBenchFASTA_Entrapment_FragPipe_decoys.fasta", "w") as out:  # targets, then decoys
     for header, sequence in entries:
         out.write(f">{header}\n{sequence}\n")
     for header, sequence in entries:
@@ -176,7 +179,8 @@ with open("entrapment_decoys.fasta", "w") as out:  # targets, then decoys
 ```
 
 1. In the Workflow tab, load the built-in DIA-PredLib workflow and add the three raw files.
-2. In the Database tab, select the FASTA with decoys. Do not add contaminants.
+2. In the Database tab, select the FragPipe-specific FASTA (unzipped). Do not add decoys or
+   contaminants.
 3. In the MSFragger tab, select the `nocleavage` enzyme (no in-silico digestion), uncheck "Clip
    N-term M", and keep "Peptide length" at 7–35. Keep carbamidomethylation of C (57.02146) as the
    fixed modification and methionine oxidation as the only variable modification: uncheck protein

@@ -499,7 +499,11 @@ def create_pmultiqc_report_section(performance_data: pd.DataFrame) -> str:
         The HTML content of the generated report.
     """
     html_content = ""
-    if st.button("Generate pMultiQC Report"):
+    if st.button(
+        "Generate pMultiQC Report",
+        help="Runs pmultiqc (Yue et al., Mol Cell Proteomics 2026, doi:10.1016/j.mcpro.2026.101530) "
+        "on this result's intermediate data. See the ProteoBench FAQ for details.",
+    ):
         df_intermediate_results = performance_data
         with TemporaryDirectory() as tmp_dir:
             tmp_dir = Path(tmp_dir)

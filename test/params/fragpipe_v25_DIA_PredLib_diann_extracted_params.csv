@@ -24,7 +24,7 @@ min_fragment_mz,
 max_fragment_mz,
 quantification_method,QuantUMS (high precision)
 protein_inference,DIA-NN
-abundance_normalization_ions,True
+abundance_normalization_ions,RT-dependent normalization
 predictors_library,FragCast
 scan_window,
 postprocessing_performed,False

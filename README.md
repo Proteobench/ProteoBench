@@ -71,7 +71,7 @@ ProteoBench grows through its community. You can contribute by
 [submitting benchmark results](https://proteobench.readthedocs.io/en/latest/your-first-submission/),
 [proposing a new module](https://proteobench.readthedocs.io/en/latest/contributing/propose-a-module/),
 or [contributing code](https://proteobench.readthedocs.io/en/latest/contributing/).
-See also [CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md).
+See also [CONTRIBUTING.md](https://github.com/Proteobench/ProteoBench/blob/main/CONTRIBUTING.md) and our [Code of Conduct](https://github.com/Proteobench/ProteoBench/blob/main/CODE_OF_CONDUCT.md).
 
 ## Citation
 
@@ -102,5 +102,5 @@ If you use ProteoBench in your work, please cite our preprint:
 <p align="center">
   ProteoBench is an initiative of <a href="https://eubic-ms.org/">EuBIC-MS</a> ·
   <a href="mailto:proteobench@eubic-ms.org">proteobench@eubic-ms.org</a> ·
-  Licensed under <a href="LICENSE">Apache 2.0</a>
+  Licensed under <a href="https://github.com/Proteobench/ProteoBench/blob/main/LICENSE">Apache 2.0</a>
 </p>

@@ -537,6 +537,51 @@ def is_true(fragpipe_params: pd.Series, key: str) -> bool:
     return str(get_value(fragpipe_params, key, "")).strip().lower() == "true"
 
 
+def _switch_normalization_label(value: Any) -> str | None:
+    """
+    Label an on/off normalization switch (IonQuant, FragDIA) like the other parsers do.
+
+    Parameters
+    ----------
+    value : Any
+        The workflow value (``true``/``false`` or ``1``/``0``), or None when absent.
+
+    Returns
+    -------
+    str or None
+        "Normalization enabled", "No normalization", or None when the switch is absent.
+    """
+    state = _to_bool(value)
+    if state is None:
+        return None
+    return "Normalization enabled" if state else "No normalization"
+
+
+def _diann_normalization_label(cmd_opts: str) -> str:
+    """
+    Label DIA-NN's normalization from its command-line flags, as the DIA-NN parser does.
+
+    Parameters
+    ----------
+    cmd_opts : str
+        The extra DIA-NN command-line options; no flag means DIA-NN's default.
+
+    Returns
+    -------
+    str
+        The normalization label.
+    """
+    if "--no-norm" in cmd_opts:
+        return "No normalization"
+    if "--global-norm" in cmd_opts:
+        return "Global normalization"
+    if "--no-rt-norm" in cmd_opts:
+        return "No RT-dependent normalization"
+    if "--sig-norm" in cmd_opts:
+        return "RT & signal-dep. normalization"
+    return "RT-dependent normalization"
+
+
 def _to_bool(value: Any) -> bool | None:
     """
     Convert a workflow switch (``true``/``false`` or ``1``/``0``) to a bool.
@@ -1041,16 +1086,7 @@ def _apply_legacy_settings(
         diann_opts = " ".join(
             str(fragpipe_params.get(key, "")) for key in ("diann.fragpipe.cmd-opts", "diann.cmd-opts")
         )
-        if "--no-norm" in diann_opts:
-            params.abundance_normalization_ions = "No normalization"
-        elif "--global-norm" in diann_opts:
-            params.abundance_normalization_ions = "Global normalization"
-        elif "--no-rt-norm" in diann_opts:
-            params.abundance_normalization_ions = "No RT-dependent normalization"
-        elif "--sig-norm" in diann_opts:
-            params.abundance_normalization_ions = "RT & signal-dep. normalization"
-        else:
-            params.abundance_normalization_ions = "RT-dependent normalization"
+        params.abundance_normalization_ions = _diann_normalization_label(diann_opts)
 
     else:
         phi_report_cmd = fragpipe_params.loc["phi-report.filter"]
@@ -1058,9 +1094,7 @@ def _apply_legacy_settings(
             phi_report_cmd
         )
         # IonQuant only has an on/off switch, no method choice.
-        params.abundance_normalization_ions = (
-            "No normalization" if fragpipe_params.loc["ionquant.normalization"] == "0" else "Normalization enabled"
-        )
+        params.abundance_normalization_ions = _switch_normalization_label(fragpipe_params.loc["ionquant.normalization"])
 
     # Precursor charge settings
     if fragpipe_params.loc["msfragger.override_charge"] == "true":
@@ -1161,7 +1195,7 @@ def _apply_v25_settings(
         params.ident_fdr_peptide = _fdr_threshold(get_value(fragpipe_params, "phi-report.pep-fdr"))
         params.ident_fdr_protein = _fdr_threshold(get_value(fragpipe_params, "phi-report.prot-fdr"))
         normalization = get_value(fragpipe_params, "ionquant.normalization")
-        params.abundance_normalization_ions = None if normalization is None else normalization != "0"
+        params.abundance_normalization_ions = _switch_normalization_label(normalization)
         _set_msfragger_precursor_range(params, fragpipe_params)
         params.min_fragment_mz = None
         params.max_fragment_mz = None
@@ -1186,16 +1220,21 @@ def _apply_v25_settings(
         params.ident_fdr_psm = _fdr_threshold(get_value(fragpipe_params, "fragdia.run-precursor-q"))
         params.ident_fdr_peptide = _fdr_threshold(get_value(fragpipe_params, "fragdia.run-peptide-q"))
         params.ident_fdr_protein = _fdr_threshold(get_value(fragpipe_params, "fragdia.global-protein-q"))
-        params.abundance_normalization_ions = _to_bool(get_value(fragpipe_params, "fragdia.normalization"))
+        params.abundance_normalization_ions = _switch_normalization_label(
+            get_value(fragpipe_params, "fragdia.normalization")
+        )
         params.precursor_mass_tolerance = _ppm_tolerance(get_value(fragpipe_params, "fragdia.precursor-tol"))
         params.fragment_mass_tolerance = _ppm_tolerance(get_value(fragpipe_params, "fragdia.fragment-tol"))
     else:
         params.ident_fdr_psm = _fdr_threshold(get_value(fragpipe_params, "diann.run-specific-precursor-qvalue"))
         params.ident_fdr_peptide = None
         params.ident_fdr_protein = _fdr_threshold(get_value(fragpipe_params, "diann.run-specific-protein-qvalue"))
-        params.abundance_normalization_ions = _to_bool(get_value(fragpipe_params, "diann.diann-normalize-intensity"))
         # DIA-NN uses its own mass accuracies, not MSFragger's (which may not even run).
         diann_cmd_opts = get_value(fragpipe_params, "diann.cmd-opts")
+        if _to_bool(get_value(fragpipe_params, "diann.diann-normalize-intensity")) is False:
+            params.abundance_normalization_ions = "No normalization"
+        else:
+            params.abundance_normalization_ions = _diann_normalization_label(diann_cmd_opts or "")
         params.precursor_mass_tolerance = _diann_mass_tolerance(diann_cmd_opts, "--mass-acc-ms1")
         params.fragment_mass_tolerance = _diann_mass_tolerance(diann_cmd_opts, "--mass-acc")
 

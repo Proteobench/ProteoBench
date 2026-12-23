@@ -24,7 +24,7 @@ min_fragment_mz,
 max_fragment_mz,
 quantification_method,"FragDIA (blend), MaxLFQ"
 protein_inference,FragDIA
-abundance_normalization_ions,True
+abundance_normalization_ions,Normalization enabled
 predictors_library,FragCast (transfer learning)
 scan_window,
 postprocessing_performed,False

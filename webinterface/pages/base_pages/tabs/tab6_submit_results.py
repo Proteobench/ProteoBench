@@ -5,6 +5,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Any, Optional
 
+import numpy as np
 import streamlit as st
 from streamlit_extras.let_it_rain import rain
 
@@ -163,6 +164,8 @@ def get_form_values(variables) -> dict[str, Any]:
     """
     Retrieve all user inputs from Streamlit session state and returns them as a dictionary.
 
+    A field left empty is returned as NaN, the value the parsers store for a missing parameter.
+
     Returns
     -------
     dict[str, Any]
@@ -177,7 +180,8 @@ def get_form_values(variables) -> dict[str, Any]:
     # Extract values from session state
     for key in config.keys():
         form_key = variables.prefix_params + key  # Ensure correct session key
-        form_values[key] = st.session_state.get(form_key, None)  # Retrieve value, default to None if missing
+        value = st.session_state.get(form_key)
+        form_values[key] = np.nan if _is_empty(value) else value
 
     return form_values
 

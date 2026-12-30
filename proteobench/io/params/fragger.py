@@ -17,7 +17,8 @@ Two layouts are supported:
   ``msfragger.misc.fragger.precursor-mz-lo/hi``.
 
 The layout is chosen by key presence: a workflow holding ``diann.run-dia-nn`` is parsed as before
-FragPipe 25 was supported, except for the DIA-NN quantification strategy, whose label was wrong.
+FragPipe 25 was supported, except for the quantification method: IonQuant was not reported and the
+label of the DIA-NN strategy was wrong.
 """
 
 from __future__ import annotations
@@ -86,6 +87,9 @@ DIANN_PATH_VERSION_PATTERN = re.compile(r"[\\/]dia-?nn[\\/]+(\d[^\\/]*)[\\/]", r
 # DIA-NN bundled with FragPipe 20 to 24, assumed when the workflow does not tell the version. Earlier
 # FragPipe versions bundle an older DIA-NN, which uses the same setting.
 DIANN_BUNDLED_VERSION = "1.8.2 beta 8"
+
+# Quantification method reported when IonQuant does the label-free quantification (DDA).
+IONQUANT_QUANTIFICATION = "IonQuant"
 
 # FragPipe 25: where the spectral library searched by the DIA quantification step comes from.
 LIBRARY_USER = "User defined speclib"
@@ -1065,8 +1069,9 @@ def _apply_legacy_settings(
     """
     Set the version-specific parameters of a FragPipe 24 or earlier workflow.
 
-    This is the parsing used before FragPipe 25 was supported, except for the DIA-NN quantification
-    strategy: its labels were shifted by one, and DIA-NN 1.9 and later uses another setting.
+    This is the parsing used before FragPipe 25 was supported, except for the quantification method:
+    IonQuant was not reported, the labels of the DIA-NN strategy were shifted by one, and DIA-NN 1.9
+    and later uses another setting.
 
     Parameters
     ----------
@@ -1121,6 +1126,10 @@ def _apply_legacy_settings(
     # Match between runs and quantification method settings
     if fragpipe_params.loc["quantitation.run-label-free-quant"] == "true":
         params.enable_match_between_runs = bool(int(fragpipe_params.loc["ionquant.mbr"]))
+        # FreeQuant is the alternative to IonQuant, and with DIA-NN on the uploaded result is DIA-NN's.
+        runs_ionquant = _to_bool(get_value(fragpipe_params, "ionquant.run-ionquant")) is not False
+        if runs_ionquant and fragpipe_params.loc["diann.run-dia-nn"] != "true":
+            params.quantification_method = IONQUANT_QUANTIFICATION
     elif fragpipe_params.loc["diann.run-dia-nn"] == "true":
         params.enable_match_between_runs = (
             (
@@ -1201,6 +1210,8 @@ def _apply_v25_settings(
         params.max_fragment_mz = None
         if is_true(fragpipe_params, "quantitation.run-label-free-quant"):
             params.enable_match_between_runs = _to_bool(get_value(fragpipe_params, "ionquant.mbr"))
+            # FragPipe 25 has no FreeQuant, and so no ionquant.run-ionquant.
+            params.quantification_method = IONQUANT_QUANTIFICATION
         _set_protein_inference(params, fragpipe_params)
         return
 

@@ -227,3 +227,8 @@ def test_tab6_full_submission_via_ui(monkeypatch):
     assert clone_pr.called, "clone_pr (pull-request creation) was not called"
     submitted_df = clone_pr.call_args.args[0]
     assert (submitted_df["old_new"] == "new").any(), "submitted frame has no newly benchmarked datapoint"
+
+    # Parameters missing from the mqpar.xml (e.g. the quantification method) must not become the text "nan".
+    submitted_params = vars(clone_pr.call_args.args[1])
+    assert pd.isna(submitted_params["quantification_method"])
+    assert "nan" not in submitted_params.values()

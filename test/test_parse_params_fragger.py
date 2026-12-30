@@ -92,7 +92,7 @@ V25_EXPECTED = {
         "ident_fdr_peptide": 0.01,
         "ident_fdr_protein": 0.01,
         "enable_match_between_runs": True,
-        "quantification_method": NAN,
+        "quantification_method": "IonQuant",
         "abundance_normalization_ions": "Normalization enabled",
         "precursor_mass_tolerance": "[-20 ppm, 20 ppm]",
         "fragment_mass_tolerance": "[-20 ppm, 20 ppm]",
@@ -334,7 +334,26 @@ def test_fragdia_run_switch_is_ignored_without_dia_quant():
     """fragdia.run-fragdia is true in every FragPipe 25 template, DDA ones included."""
     params = _extract(_read_workflow("fragpipe_v25_DDA_LFQ-MBR.workflow"))
     assert params.search_engine == "MSFragger"
-    assert math.isnan(params.quantification_method)
+    assert params.quantification_method == "IonQuant"
+
+
+@pytest.mark.parametrize("name", ["fragpipe_v23_noMBR.workflow", "fragpipe_v25_DDA_LFQ-MBR.workflow"])
+def test_ionquant_is_not_reported_without_label_free_quant(name):
+    content = _replace_setting(_read_workflow(name), "quantitation.run-label-free-quant", "false")
+    assert math.isnan(_extract(content).quantification_method)
+
+
+def test_ionquant_is_not_reported_when_freequant_quantifies():
+    """FragPipe 24 and earlier can run FreeQuant instead of IonQuant."""
+    content = _replace_setting(_read_workflow("fragpipe_v22.workflow"), "ionquant.run-ionquant", "false")
+    content = _replace_setting(content, "freequant.run-freequant", "true")
+    assert math.isnan(_extract(content).quantification_method)
+
+
+def test_ionquant_is_not_reported_when_legacy_diann_runs():
+    """The result uploaded as "FragPipe (DIA-NN quant)" is DIA-NN's, whatever the label-free switch says."""
+    content = _replace_setting(_read_workflow("fragpipe_diann.workflow"), "quantitation.run-label-free-quant", "true")
+    assert _extract(content, DIA_JSON).quantification_method != "IonQuant"
 
 
 def test_fragdia_user_library():

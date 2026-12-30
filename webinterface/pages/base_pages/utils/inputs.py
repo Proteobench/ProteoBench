@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from typing import Any, Optional
 
+import pandas as pd
 import streamlit as st
 
 # Fields present in every module's parameter JSON that are never derived from a tool's
@@ -114,6 +115,33 @@ def _generate_text_area_widget(
     return ret
 
 
+def _get_parsed_value(variables_quant, key: str, default: Any) -> Any:
+    """
+    Return the value parsed from the parameter file, or a default when there is none.
+
+    The parsers store NaN for a parameter they could not read. Streamlit would show it as the text
+    "nan" in a text field, which would then be submitted, and as a ticked checkbox.
+
+    Parameters
+    ----------
+    variables_quant : dataclass
+        The variables dataclass containing the session state keys used.
+    key : str
+        The parameter name.
+    default : Any
+        The value returned when the parameter was not parsed.
+
+    Returns
+    -------
+    Any
+        The parsed value or the default.
+    """
+    value = st.session_state[variables_quant.params_file_dict].get(key)
+    if value is None or (pd.api.types.is_scalar(value) and pd.isna(value)):
+        return default
+    return value
+
+
 def _generate_text_input(
     variables_quant, input_format: str, content: dict, key: str = "", editable: bool = True
 ) -> Optional[str]:
@@ -135,10 +163,7 @@ def _generate_text_input(
         The text input field: str or None
     """
     placeholder = content.get("placeholder")
-    if key in st.session_state[variables_quant.params_file_dict].keys():
-        value = st.session_state[variables_quant.params_file_dict].get(key)  # Get parsed value if available
-    else:
-        value = content.get("value", {}).get(input_format)
+    value = _get_parsed_value(variables_quant, key, default=content.get("value", {}).get(input_format))
 
     return st.text_input(
         content["label"],
@@ -253,9 +278,7 @@ def _generate_checkbox(variables_quant, content: dict, key: str = "", editable: 
     Any
         The checkbox input field.
     """
-    value = content.get("value", {})
-    if key in st.session_state[variables_quant.params_file_dict].keys():
-        value = st.session_state[variables_quant.params_file_dict].get(key)
+    value = _get_parsed_value(variables_quant, key, default=content.get("value", False))
     return st.checkbox(
         content["label"],
         key=variables_quant.prefix_params + key,
